@@ -151,6 +151,10 @@ What the server provides:
 
 What GitHub holds: the secrets `DEPLOY_WEBHOOK`, `DEPLOY_TOKEN` and `WIKIRECAP_IMPORT_TOKEN` in the environment `production`, and the variable `WIKIRECAP_SITE` (the address of the site).
 
+### The version of the site
+
+The tag of the release is the only source. `image.yml` gives it to the image as `SITE_VERSION`, and `web/src/config/version.rs` reads it for the About page, the error reports and the User-Agent of the watcher. Any other build has no version, and none of them names one. `web/Cargo.toml` has no version either.
+
 ## Behind the proxy
 
 `web/src/app.rs` trusts the headers of whoever calls the site (`trust_proxies`). That is right only because nothing but the proxy can reach it. The framework answers to the host name in `APP_URL` and its subdomains, and to any other with a 400 (not in development and tests). `web/src/http/middleware/www.rs` sends a request for `www.` to the same page at `APP_URL`, with a 301.
@@ -175,6 +179,6 @@ Errors of the live site, from the server and from the browser, go to Sentry, whi
 
 **Browser.** `web/resources/js/reporting.ts` loads `sentry.ts` as a separate file when the browser is idle; errors before that are not reported. Only uncaught errors and rejected promises are sent, without sessions, breadcrumbs, tracing or replay, and with the page address without query or fragment. `beforeSend` and `dataCollection` keep back the rest.
 
-**The version.** Both name the release of the program that failed, such as `wikirecap-web@1.2.3`. `image.yml` gives the tag of the release to the image as `SITE_VERSION`, and the About page shows the same number. Any other build has no version: its reports name none, and neither does the page.
+**The version.** Both name the release that failed, such as `wikirecap-web@1.2.3` (see "The version of the site").
 
 The pipeline's runs are not reported here.

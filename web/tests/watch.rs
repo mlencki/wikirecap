@@ -18,6 +18,12 @@ use laravel::time::{Timestamp, civil};
 
 const TOKEN: &str = "github-token-of-the-tests";
 const SIGN: &str = "https://alarm.example/secret-path";
+const SETTINGS: [(&str, &str); 4] = [
+    ("WATCH_GITHUB_TOKEN", TOKEN),
+    ("WATCH_REPOSITORY", "cat-owner/cat-site"),
+    ("WATCH_SIGN_OF_LIFE", SIGN),
+    ("WIKIRECAP_CONTACT", "cat@example.org"),
+];
 const NOW: &str = "2026-12-04T12:00:00Z";
 const LONG_AGO: &str = "Thu, 03 Dec 2026 08:00:00 GMT";
 
@@ -26,12 +32,11 @@ fn app_without_settings() -> Application {
 }
 
 fn app_with_settings() -> Application {
-    with_fakes(app::testing::configure().with_envs([
-        ("WATCH_GITHUB_TOKEN", TOKEN),
-        ("WATCH_REPOSITORY", "cat-owner/cat-site"),
-        ("WATCH_SIGN_OF_LIFE", SIGN),
-        ("WIKIRECAP_CONTACT", "cat@example.org"),
-    ]))
+    with_fakes(app::testing::configure().with_envs(SETTINGS))
+}
+
+fn app_of_a_release() -> Application {
+    with_fakes(app::testing::configure().with_envs(SETTINGS).with_env("SITE_VERSION", "v1.2.3"))
 }
 
 fn app_with_mail() -> Application {
@@ -538,10 +543,8 @@ async fn wikimedia_is_asked_for_the_files_the_pipeline_downloads(app: Applicatio
         "https://dumps.example/other/pageview_complete/monthly/2026/2026-11/pageviews-202611-user.bz2".into(),
     );
     assert_eq!(asked.iter().map(|request| request.url()).collect::<Vec<_>>(), expected);
-    let agent = format!("wikirecap-web/{} (cat@example.org)", env!("CARGO_PKG_VERSION"));
     for request in asked {
         assert_eq!(request.method(), &Method::HEAD);
-        assert_eq!(request.header("user-agent"), Some(agent.as_str()));
         assert!(!request.headers().contains_key("authorization"));
     }
 
@@ -581,11 +584,39 @@ async fn github_gets_the_month_the_languages_and_the_token(app: Application) {
         assert!(request.has_header("authorization", &format!("Bearer {TOKEN}")));
         assert!(request.has_header("x-github-api-version", "2026-03-10"));
         assert!(request.has_header("accept", "application/vnd.github+json"));
-        assert!(!request.header("user-agent").unwrap().contains("cat@"), "the contact is for Wikimedia");
     }
     let workflow = concat!(env!("CARGO_MANIFEST_DIR"), "/../.github/workflows/month.yml");
     let workflow = std::fs::read_to_string(workflow).unwrap();
     assert!(workflow.contains("\n      month:\n") && workflow.contains("\n      languages:\n"));
+}
+
+#[laravel::test(app = app_of_a_release)]
+async fn a_release_names_its_version_to_everyone_it_asks(app: Application) {
+    assert_agents(&app, "wikirecap-web/1.2.3").await;
+}
+
+#[laravel::test(app = app_with_settings)]
+async fn another_build_names_no_version(app: Application) {
+    assert_agents(&app, "wikirecap-web").await;
+}
+
+/// The contact is only for Wikimedia.
+async fn assert_agents(app: &Application, name: &str) {
+    let http = published(&["2026-11"]).with("github.example/*/runs/7", run("in_progress", None));
+    tick(app).await.unwrap();
+    app.travel(6.hours());
+    tick(app).await.unwrap();
+    let sent = http.sent();
+    let with_contact = format!("{name} (cat@example.org)");
+    for (address, agent) in
+        [("dumps.example", with_contact.as_str()), ("github.example", name), ("alarm.example", name)]
+    {
+        let asked: Vec<_> = sent.iter().filter(|request| request.url().contains(address)).collect();
+        assert!(!asked.is_empty(), "{address}");
+        for request in asked {
+            assert_eq!(request.header("user-agent"), Some(agent), "{}", request.url());
+        }
+    }
 }
 
 #[laravel::test(app = app_with_settings)]

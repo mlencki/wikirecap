@@ -1,6 +1,6 @@
 [package]
 name = "wikirecap-web"
-version = "0.1.0"
+# No version: the tag of the release is the only one (`src/config/version.rs`).
 edition = "2024"
 rust-version = "1.100"
 publish = false

@@ -1,0 +1,86 @@
+{
+    "version": 1,
+    "pipeline": "0.1.0",
+    "month": "2026-11",
+    "lang": "en",
+    "days": 2,
+    "stories": [
+        {
+            "strength": 70,
+            "members": [
+                {
+                    "title": "Cat",
+                    "total": 100,
+                    "daily": [25, 75],
+                    "sources": {
+                        "search": 9,
+                        "empty": 3,
+                        "internal": 2,
+                        "external": 5,
+                        "other": 1
+                    },
+                    "incoming": [
+                        {
+                            "title": "Zoo",
+                            "clicks": 40
+                        }
+                    ],
+                    "outgoing": [
+                        {
+                            "title": "Dog_(film)",
+                            "clicks": 30
+                        }
+                    ]
+                },
+                {
+                    "title": "Café",
+                    "total": 80,
+                    "daily": [20, 60],
+                    "sources": {
+                        "search": 9,
+                        "empty": 3,
+                        "internal": 2,
+                        "external": 5,
+                        "other": 1
+                    },
+                    "incoming": [
+                        {
+                            "title": "Zoo",
+                            "clicks": 40
+                        }
+                    ],
+                    "outgoing": [
+                        {
+                            "title": "Dog_(film)",
+                            "clicks": 30
+                        }
+                    ]
+                }
+            ],
+            "clicks": [
+                {
+                    "from": 0,
+                    "to": 1,
+                    "clicks": 30
+                }
+            ]
+        }
+    ],
+    "groups": [[1]],
+    "review": {
+        "splits": [
+            {
+                "story": 1,
+                "articles": ["Dog"],
+                "reason": "why"
+            }
+        ],
+        "groups": [
+            {
+                "stories": [1],
+                "reason": "why"
+            }
+        ]
+    },
+    "problems": ["Cat has no views"]
+}

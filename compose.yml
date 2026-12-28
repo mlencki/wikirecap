@@ -1,0 +1,87 @@
+name: wikirecap
+
+services:
+  # Development shell for the Rust pipeline. Heavy jobs cannot take the whole computer:
+  # the container gets 3 GB of memory and no swap. A machine that does nothing else, such as
+  # a runner of the monthly workflow, may give it more with PIPELINE_MEMORY.
+  pipeline:
+    build:
+      context: .
+      dockerfile: docker/pipeline.Dockerfile
+      target: dev
+    command: sleep infinity
+    init: true
+    volumes:
+      - .:/app
+      - cargo-home:/cache/cargo
+      - cargo-target:/cache/target
+    mem_limit: ${PIPELINE_MEMORY:-3g}
+    memswap_limit: ${PIPELINE_MEMORY:-3g}
+
+  # Development shell and server for the website.
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+      target: dev
+    command: sleep infinity
+    init: true
+    volumes:
+      - .:/app
+      - web-cargo-home:/cache/cargo
+      - web-cargo-target:/cache/target
+    ports:
+      - "127.0.0.1:8300:8000"
+    environment:
+      DATABASE_URL: postgres://wikirecap:wikirecap@database/wikirecap
+      SERVER_HOST: 0.0.0.0
+    depends_on:
+      database:
+        condition: service_healthy
+    mem_limit: 3g
+    memswap_limit: 3g
+
+  # Three browser engines for the tests. Two cores and no graphics card stand for a weak computer.
+  browser:
+    # The same version as @playwright/test in web/package.json: each version has its own browsers.
+    image: mcr.microsoft.com/playwright:v1.66.1-noble
+    profiles: [browser]
+    user: "1000:1000"
+    working_dir: /app/web
+    # The website answers here as localhost, as in the container where it runs.
+    network_mode: service:web
+    environment:
+      HOME: /tmp
+      # Set on GitHub: there a forgotten `test.only` fails the run.
+      CI: ${CI:-}
+      SITE: ${SITE:-http://localhost:8001}
+    volumes:
+      - .:/app
+    init: true
+    ipc: host
+    cpus: 2
+    mem_limit: 3g
+    memswap_limit: 3g
+
+  # Reachable only from the other containers, so the password is not a secret.
+  database:
+    image: postgres:18.6-alpine
+    environment:
+      POSTGRES_USER: wikirecap
+      POSTGRES_PASSWORD: wikirecap
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: while it sets itself up, the database answers on its socket only.
+      test: pg_isready -q -h 127.0.0.1 -U wikirecap
+      interval: 2s
+      retries: 30
+    mem_limit: 512m
+    memswap_limit: 512m
+
+volumes:
+  cargo-home:
+  cargo-target:
+  web-cargo-home:
+  web-cargo-target:
+  database:

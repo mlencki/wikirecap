@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        {# Before anything is drawn: the plain page below is for programs that do not run scripts, and must not flash. #}
+        <script>document.documentElement.classList.add('js')</script>
+        <style>.js #plain { display: none }</style>
+        <link rel="icon" href="/favicon.ico" sizes="48x48">
+        <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        {% if sentry_dsn is defined %}
+            {# Read by reporting.ts, which loads the reporter of errors only when the page names a project. #}
+            <meta name="sentry-dsn" content="{{ sentry_dsn }}">
+        {% endif %}
+        {{ inertia_head }}
+        {{ vite_react_refresh() }}
+        {{ vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") }}
+    </head>
+    <body class="antialiased">
+        {{ inertia }}
+        {% if page.component == "About" %}
+            {% include "plain.about" %}
+        {% elif plain is defined %}
+            {% include "plain.list" %}
+        {% endif %}
+    </body>
+</html>

@@ -1,0 +1,99 @@
+name: Image
+
+# The image of the site as the server runs it. A pull request that touches the site builds and tries it;
+# main also keeps it in the registry of GitHub and then asks the server to take it.
+on:
+  pull_request:
+    paths: &site
+      - web/**
+      - shared-types/**
+      - docker/web.Dockerfile
+      - docker/try-site.sh
+      - compose.prod.yml
+      - .dockerignore
+      - .github/workflows/image.yml
+  push:
+    branches: [main]
+    paths: *site
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      # `main` is what the server takes, so running an old run again would put old code beside a newer database.
+      - name: An old run is not run again
+        if: github.run_attempt > 1 && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: echo "To build and deploy main again, start this workflow by hand." && exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/web.Dockerfile
+          load: true
+          tags: wikirecap-site
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Try it beside an empty database
+        run: docker/try-site.sh wikirecap-site
+      - name: Keep it in the registry
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+          for tag in "$GITHUB_SHA" main; do
+            docker tag wikirecap-site "$IMAGE:$tag"
+            docker push --quiet "$IMAGE:$tag"
+          done
+          echo "\`$IMAGE:$GITHUB_SHA\`, $(docker image ls wikirecap-site --format '{{.Size}}')" >> "$GITHUB_STEP_SUMMARY"
+
+  # The server pulls the image tagged `main` and replaces its containers (compose.prod.yml). The site brings the
+  # database up to date when it starts, and the watcher waits until the site is healthy. This job only asks: it is
+  # green when the server took the request, not when the new version answers.
+  deploy:
+    needs: image
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    environment:
+      name: production
+      url: ${{ vars.WIKIRECAP_SITE }}
+    steps:
+      - name: Ask the server to deploy
+        env:
+          WEBHOOK: ${{ secrets.DEPLOY_WEBHOOK }}
+          TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "DEPLOY_WEBHOOK is not set, so nothing was deployed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # The token goes through standard input, so that it is not among the arguments of a process.
+          # Numbers only: a message of curl can name the server, and this log is public.
+          code=0
+          status=$(printf 'Authorization: Bearer %s\n' "$TOKEN" |
+            curl --fail --silent --output /dev/null --write-out '%{http_code}' --proto '=https' \
+              --max-time 60 --retry 3 --retry-connrefused --request POST --header @- "$WEBHOOK") || code=$?
+          echo "Status $status, exit code of curl $code"
+          exit "$code"

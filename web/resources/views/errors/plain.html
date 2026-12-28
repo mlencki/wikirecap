@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="robots" content="noindex">
+        <link rel="icon" href="/favicon.ico" sizes="48x48">
+        <title>WikiRecap: {% block title %}{% endblock %}</title>
+        <style>
+            body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 0 24px; text-align: center;
+                font: 17px/1.6 system-ui, sans-serif; color: #202122; background: #fff; }
+            .name { position: fixed; top: 20px; left: 32px; margin: 0; font-weight: 600; color: #202122; }
+            .name a { color: inherit; text-decoration: none; }
+            .status { margin: 0; font: 500 120px/1 Georgia, serif; color: #202122; }
+            h1 { margin: 16px 0 8px; font-size: 22px; }
+            p { margin: 0; color: #54595d; }
+            a { color: #3366cc; }
+            .ways { margin-top: 24px; }
+            .ways a { margin: 0 12px; }
+        </style>
+    </head>
+    <!-- Answers that never reach the pages of the site, such as a wrong method or a request that is too large. -->
+    <body>
+        <p class="name"><a href="/"><span style="font-family: Georgia, serif">Wiki</span>Recap</a></p>
+        <main>
+            <p class="status">{{ status }}</p>
+            <h1>{% block heading %}{% endblock %}</h1>
+            <p>{% block text %}{% endblock %}</p>
+            <p class="ways">{% if status >= 500 %}<a href="">Try again</a> {% endif %}<a href="/">Go to the newest month</a></p>
+        </main>
+    </body>
+</html>

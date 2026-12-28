@@ -1,0 +1,10 @@
+# Only for .github/workflows/ci.yml, on top of compose.yml: cargo's folders are folders of the runner instead of
+# volumes, so that the workflow can keep them for the next run.
+services:
+  pipeline:
+    volumes: &cargo
+      - ${CARGO_FOLDER:?}/home:/cache/cargo
+      - ${CARGO_FOLDER:?}/target:/cache/target
+
+  web:
+    volumes: *cargo

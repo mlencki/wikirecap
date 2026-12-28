@@ -1,0 +1,462 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter-tight/wght.css';
+/* Without optical sizes: every word is drawn at one size and scaled, so it would get the thin strokes of a headline even when small. */
+@import '@fontsource-variable/source-serif-4/wght.css';
+
+@source '../js';
+
+@source not '../../src';
+@source not '../../storage';
+@source not '../../target';
+
+/* A phone held upright. On its side it has no height to spare, so there the pages look as on a small computer. */
+@custom-variant phone (@media (width < 40rem) and (orientation: portrait));
+
+@theme {
+    --font-sans: 'Inter Tight Variable', sans-serif;
+    /* For titles of articles, as on Wikipedia. */
+    --font-serif: 'Source Serif 4 Variable', serif;
+    --color-paper: #ffffff;
+    --color-ink: #202122;
+    --color-faded: #54595d;
+    /* The colour of links on Wikipedia. */
+    --color-link: #3366cc;
+}
+
+/* Nothing scrolls: every view is laid out for the size of the screen. */
+html,
+body {
+    @apply bg-paper text-ink h-full overflow-hidden font-sans;
+    overscroll-behavior: none;
+}
+
+.stage {
+    /* The small height does not change when a phone hides its address bar. */
+    @apply fixed inset-x-0 top-0 grid h-svh grid-rows-[auto_1fr_auto] gap-3 overflow-clip px-4 py-3 sm:gap-5 sm:px-8 sm:py-5;
+
+    header {
+        @apply relative flex flex-wrap items-baseline gap-x-4 text-sm sm:text-base;
+    }
+    /* On a phone three rows of the same height on every page: the name, what this is, and the month. */
+    header:has(.heading) {
+        @apply phone:items-center phone:gap-y-0.5;
+    }
+    header .name {
+        @apply phone:text-base font-semibold;
+    }
+    h1,
+    .heading {
+        @apply text-faded order-last w-full grow sm:order-none sm:w-auto;
+    }
+    /* On one line with the month beside it. */
+    .heading h1 {
+        @apply phone:order-1 inline;
+    }
+    .heading {
+        @apply phone:contents;
+    }
+    /*
+     * At least 24 px for a finger on a phone, where the line is 20 px. Taller upwards only, and by 8 px: the button of
+     * the month below reaches 4 px into this line.
+     */
+    .back {
+        @apply text-link -mt-2 ml-auto pt-2 hover:underline;
+    }
+    .heading ~ .back {
+        @apply phone:order-3 phone:mt-0 phone:py-1.5;
+    }
+    .languages {
+        @apply ml-auto self-center;
+    }
+    .back + .languages {
+        @apply phone:ml-auto ml-0;
+    }
+    .languages button {
+        @apply text-link hover:bg-link/10 -my-1 flex cursor-pointer items-center gap-1.5 rounded-sm px-2 py-1 font-semibold;
+    }
+    .languages svg {
+        @apply size-5 fill-current last:size-3;
+    }
+    .languages ul {
+        @apply fixed top-12 right-4 left-auto max-h-[70svh] min-w-44 overflow-y-auto rounded-sm border border-[#a2a9b1] bg-white py-2 shadow-md sm:top-14 sm:right-8;
+    }
+    .languages a {
+        @apply text-link aria-[current=true]:text-ink block px-4 py-1.5 hover:underline aria-[current=true]:font-bold;
+    }
+    a:focus-visible,
+    button:focus-visible {
+        @apply outline-link outline-2 outline-offset-4;
+    }
+    main {
+        @apply relative min-h-0 min-w-0;
+    }
+    footer {
+        @apply text-faded relative flex flex-col justify-between gap-x-6 text-[13px] leading-[1.35] lg:flex-row lg:text-sm;
+    }
+    /* Always the same height: the views of a title must not make all titles move. */
+    .note {
+        @apply phone:sr-only h-[1lh] truncate;
+    }
+    .months {
+        @apply phone:order-2 phone:items-center inline-flex items-baseline gap-0.5 whitespace-nowrap;
+    }
+    .month {
+        @apply text-link phone:size-8 inline-flex size-6 self-center rounded-sm;
+    }
+    /* Without a month before or after, its place is empty. */
+    a.month {
+        @apply hover:bg-link/10;
+    }
+    .month svg {
+        @apply m-auto size-4 fill-current;
+    }
+    .month-picker button {
+        @apply text-ink hover:bg-link/10 -my-1 inline-flex cursor-pointer items-center gap-1 rounded-sm px-1.5 py-1;
+    }
+    /* The arrows after the month, so that it begins under the name also when one of them is missing. */
+    .month-picker {
+        @apply phone:order-first;
+    }
+    .month-picker > button {
+        @apply phone:my-0 phone:-ml-1.5 phone:text-base phone:font-semibold;
+    }
+    .month-picker button svg {
+        @apply text-link size-3 fill-current;
+    }
+    /* Looks like the list of languages, but opens with a short slide. */
+    #months {
+        @apply fixed m-0 max-h-[70svh] max-w-[calc(100vw-16px)] overflow-y-auto rounded-sm border border-[#a2a9b1] bg-white px-4 py-3 shadow-md;
+        opacity: 0;
+        translate: 0 -6px;
+        transition:
+            opacity 0.18s,
+            translate 0.18s,
+            display 0.18s allow-discrete,
+            overlay 0.18s allow-discrete;
+
+        &:popover-open {
+            opacity: 1;
+            translate: 0 0;
+
+            @starting-style {
+                opacity: 0;
+                translate: 0 -6px;
+            }
+        }
+        /* The chosen year is underlined in the blue of links, as a tab. */
+        .years {
+            @apply -mx-1.5 flex max-w-[27rem] flex-wrap gap-x-0.5 border-b border-[#eaecf0] pb-2 tabular-nums;
+        }
+        .years button,
+        .years a {
+            @apply text-link hover:bg-link/10 w-auto cursor-pointer rounded-sm bg-transparent px-1.5 py-1 text-sm font-normal;
+        }
+        .years [aria-current='true'] {
+            @apply text-ink rounded-none font-semibold shadow-[inset_0_-2px_0_var(--color-link)] hover:bg-transparent;
+        }
+        ul {
+            @apply grid grid-cols-6 gap-x-1 gap-y-0.5;
+        }
+        a,
+        span[aria-hidden] {
+            @apply block w-11 rounded-sm px-1 py-1 text-center text-sm;
+        }
+        a {
+            @apply text-link hover:bg-link/10 aria-[current=true]:text-ink aria-[current=true]:bg-ink/5 aria-[current=true]:font-bold;
+        }
+        span[aria-hidden] {
+            @apply text-ink/25;
+        }
+        a.whole {
+            @apply mt-2 mb-1 w-auto px-2 text-left font-semibold;
+        }
+        /* On a phone as wide as the screen, in even columns, with room for a finger. */
+        @variant phone {
+            @apply w-full px-2;
+
+            .years {
+                @apply mx-0 grid grid-cols-5;
+            }
+            ul {
+                @apply grid-cols-4;
+            }
+            .years button,
+            .years a,
+            a.whole,
+            ul a,
+            span[aria-hidden] {
+                @apply w-auto py-2 text-center;
+            }
+        }
+    }
+    /* Below the titles of a month: the views on every day. */
+    .timeline {
+        @apply phone:grid phone:grid-cols-[auto_1fr] phone:gap-y-1 flex min-w-0 grow items-center gap-3 lg:max-w-[720px];
+    }
+    .play {
+        @apply text-link hover:bg-link/10 phone:-ml-2.5 phone:mb-4 phone:size-9 flex size-8 shrink-0 cursor-pointer rounded-full;
+    }
+    .play svg {
+        @apply m-auto size-4 fill-current;
+    }
+    /* The chosen day, big, as the date of a page. */
+    .when {
+        @apply text-ink w-36 shrink-0 text-left text-sm whitespace-nowrap tabular-nums enabled:cursor-pointer sm:w-44;
+        /* Above the line of days, and as high for a day as for the whole month. */
+        @apply phone:order-first phone:col-span-2 phone:h-7 phone:w-auto phone:text-base;
+
+        &[data-day='true'] {
+            @apply text-xl font-semibold tracking-tight sm:text-2xl;
+        }
+    }
+    .chart {
+        @apply relative mb-4 h-9 min-w-0 grow;
+
+        /* The slider itself is invisible. */
+        &:has(input:focus-visible) {
+            @apply outline-link outline-2 outline-offset-4;
+        }
+    }
+    .chart svg,
+    .chart .played {
+        @apply absolute inset-0 h-full w-full overflow-visible;
+    }
+    .chart path {
+        @apply stroke-faded/50 fill-none;
+        stroke-width: 1.5;
+        vector-effect: non-scaling-stroke;
+        stroke-linejoin: round;
+    }
+    .chart .played {
+        /* As long as the titles move (Timeline.tsx). */
+        transition: clip-path var(--moving) ease-in-out;
+    }
+    .chart .played path {
+        @apply stroke-link;
+        stroke-width: 2;
+    }
+    .chart .now {
+        @apply bg-link pointer-events-none absolute size-2 -translate-1/2 rounded-full;
+        transition:
+            left var(--moving) ease-in-out,
+            top var(--moving) ease-in-out;
+    }
+    .chart .end {
+        @apply text-faded absolute top-full mt-0.5 phone:text-[13px] text-[11px] leading-none;
+    }
+    .chart .end.last {
+        @apply right-0;
+    }
+    .chart input {
+        @apply absolute inset-0 h-full w-full cursor-ew-resize opacity-0;
+    }
+    footer:has(.timeline) {
+        @apply lg:items-center;
+    }
+    footer > p:last-child {
+        @apply phone:mt-3 phone:text-[#72777d];
+    }
+}
+
+.word {
+    @apply font-serif absolute top-0 left-0 cursor-default leading-[1.12] whitespace-nowrap select-none;
+    transform-origin: 0 0;
+    transition: color 0.15s;
+
+    &[data-level='chosen'] {
+        @apply text-link;
+    }
+    /* The biggest risers of a day light up while the day lasts. */
+    [data-days='true'] > & {
+        transition: color 0.4s;
+    }
+    /* Not articles: in the type of the page, not that of titles. */
+    &[data-source='true'] {
+        @apply text-faded font-sans italic;
+    }
+}
+
+.title {
+    @apply absolute cursor-pointer;
+}
+
+/* Marks the place of a title for the preview from Wikipedia. */
+.preview-anchor {
+    @apply pointer-events-none fixed;
+}
+
+.background {
+    @apply text-ink/10 phone:text-ink/6 phone:h-[round(down,100%,var(--row))] pointer-events-none absolute -inset-x-4 inset-y-0 overflow-clip sm:-inset-x-8;
+
+    .layer {
+        @apply absolute top-0 left-0;
+        animation: drift 60s linear infinite alternate;
+    }
+    canvas {
+        @apply block max-w-none;
+    }
+    .layer + .layer {
+        animation-direction: alternate-reverse;
+        /* Half a pixel apart: while some rows look their sharpest, the others look their softest. */
+        animation-delay: -0.125s;
+    }
+}
+
+.particles {
+    @apply pointer-events-none absolute inset-0 h-full w-full;
+}
+
+/* How many clicks a stream stands for. */
+.clicks {
+    @apply text-faded pointer-events-none absolute text-center text-[13px] leading-[18px] whitespace-nowrap tabular-nums;
+    /* White around the digits, so that they can be read on the stream. */
+    text-shadow:
+        0 0 3px white,
+        0 0 3px white,
+        0 0 3px white;
+    @variant phone {
+        text-shadow:
+            0 0 2px white,
+            0 0 3px white,
+            0 0 4px white,
+            0 0 6px white,
+            0 0 6px white;
+    }
+    transition:
+        color 0.15s,
+        opacity 0.15s;
+    animation: appear 0.8s;
+
+    svg {
+        @apply mx-0.5 inline size-3 fill-current align-[-1px];
+    }
+    &[data-level='chosen'] {
+        @apply text-link font-semibold;
+    }
+    &[data-level='quiet'] {
+        @apply opacity-0;
+    }
+}
+
+/* The words stand in their places at once (Word.tsx), so nothing else moves or fades in. */
+@media (prefers-reduced-motion: reduce) {
+    .clicks {
+        animation: none;
+    }
+    .stage .chart .played,
+    .stage .chart .now {
+        transition: none;
+    }
+}
+
+@keyframes appear {
+    from {
+        opacity: 0;
+    }
+}
+
+/* The rotation cannot be seen. Without it Firefox moves pictures by whole pixels only. */
+@keyframes drift {
+    from {
+        transform: translateX(0) rotate(0.01deg);
+    }
+    to {
+        transform: translateX(calc(-1 * var(--drift))) rotate(0.01deg);
+    }
+}
+
+/* The number of the error as big as a title, and two ways out. */
+.error main {
+    @apply max-w-[34rem] self-center justify-self-center text-center text-[15px] leading-relaxed sm:text-lg;
+
+    .status {
+        @apply font-serif text-[96px] leading-none font-medium sm:text-[144px];
+    }
+    h1 {
+        @apply text-ink mt-4 text-xl font-semibold sm:text-2xl;
+    }
+    h1 + p {
+        @apply text-faded mt-2;
+    }
+    .ways {
+        @apply mt-6 flex justify-center gap-6;
+    }
+    a {
+        @apply text-link hover:underline;
+    }
+}
+
+/* Text to read may be longer than the screen, so it scrolls: the About page, and every page without scripts. */
+html:has(.about),
+html:not(.js) {
+    /* The window scrolls. An element with `overflow: auto` as high as its text would take the wheel and move nothing. */
+    &,
+    body {
+        @apply h-auto overflow-visible;
+    }
+}
+.stage.about {
+    @apply static h-auto min-h-svh overflow-visible;
+}
+.about main {
+    @apply phone:self-start phone:pt-4 max-w-[38rem] self-center justify-self-center text-sm leading-normal sm:text-lg sm:leading-relaxed;
+
+    p + p,
+    h2 + p,
+    p + details,
+    details + p,
+    summary + p {
+        @apply mt-2.5 sm:mt-4;
+    }
+    summary {
+        @apply w-fit cursor-pointer;
+    }
+    /* What must not be missed: whose site this is not, and who needs help. */
+    section {
+        @apply border-link bg-link/6 my-4 rounded-sm border-l-4 px-4 py-3 sm:my-5 sm:px-5 sm:py-4;
+    }
+    h2 {
+        @apply mt-5 font-semibold sm:mt-7;
+    }
+}
+
+/* Links inside sentences. */
+.stage footer a,
+.about main a,
+#plain a {
+    @apply text-link decoration-link/40 underline underline-offset-2 hover:decoration-current;
+}
+
+/* Without scripts the page is the plain list from the server (`resources/views/plain/`), which may be longer than the
+   screen, so it scrolls. With scripts it is never seen. */
+#plain {
+    @apply mx-auto max-w-[44rem] px-4 py-6 leading-relaxed;
+
+    header p {
+        @apply font-semibold;
+    }
+    h1 {
+        @apply mt-2 text-2xl font-semibold;
+    }
+    nav ul {
+        @apply mt-2 flex flex-wrap gap-x-4;
+    }
+    h2 {
+        @apply mt-6 font-semibold;
+    }
+    ol {
+        @apply mt-3 list-decimal pl-6 font-serif;
+    }
+    ul ul {
+        @apply text-faded;
+    }
+    li span {
+        @apply text-faded font-sans text-sm;
+    }
+    main p {
+        @apply mt-3;
+    }
+    footer {
+        @apply text-faded mt-8 text-sm;
+    }
+}

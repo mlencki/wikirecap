@@ -1,0 +1,38 @@
+<div id="plain">
+    <header>
+        <p><a href="{{ plain.home }}">WikiRecap</a></p>
+        <h1>{{ plain.heading }}</h1>
+        <nav>
+            <ul>
+                {% for link in plain.links %}
+                    <li><a href="{{ link.href }}">{{ link.text }}</a></li>
+                {% endfor %}
+            </ul>
+        </nav>
+    </header>
+    <main lang="{{ plain.lang }}">
+        {% for list in plain.lists %}
+            {% if list.items %}
+                {% if list.heading %}<h2 lang="en">{{ list.heading }}</h2>{% endif %}
+                <ol>
+                    {% for item in list.items %}
+                        <li{% if item.is_english %} lang="en"{% endif %}>
+                            {% if item.href %}<a href="{{ item.href }}">{{ item.text }}</a>{% else %}{{ item.text }}{% endif %}
+                            <span lang="en">{{ item.number }}</span>
+                            {% if item.more %}
+                                <ul>
+                                    {% for other in item.more %}
+                                        <li>{{ other.text }} <span lang="en">{{ other.number }}</span></li>
+                                    {% endfor %}
+                                </ul>
+                            {% endif %}
+                        </li>
+                    {% endfor %}
+                </ol>
+            {% endif %}
+        {% endfor %}
+    </main>
+    <footer>
+        <p>Not affiliated with the Wikimedia Foundation. <a href="/about">About this site</a></p>
+    </footer>
+</div>

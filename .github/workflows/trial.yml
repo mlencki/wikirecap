@@ -1,0 +1,87 @@
+name: Pipeline trial
+
+# Started by hand: does a month download and extract on a GitHub runner, and how long does it take?
+# Nothing is kept or uploaded, and the output holds counts and sizes only, never titles.
+on:
+  workflow_dispatch:
+    inputs:
+      month:
+        description: Month to extract
+        default: "2026-11"
+      languages:
+        description: Codes of the Wikipedias, separated by commas
+        default: en,pl
+      links:
+        description: Also ask the Wikipedia API for links (builds the proposals and throws them away)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  MONTH: ${{ inputs.month }}
+  LANGUAGES: ${{ inputs.languages }}
+  # A secret, so that the logs hide it.
+  WIKIRECAP_CONTACT: ${{ secrets.WIKIRECAP_CONTACT }}
+  PROGRAM: /cache/target/release/wikirecap-pipeline
+  # The runner has 7.9 GB and does nothing else; seven languages peaked at 2.7 GB.
+  PIPELINE_MEMORY: 6g
+
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: 3.53.1
+      - name: The runner
+        run: |
+          nproc
+          free -m
+          df -h /
+      # The user in the container has the number 1000, the one of this machine another.
+      - run: mkdir -p data && sudo chown 1000:1000 data
+      - run: task up
+      - name: Build
+        run: docker compose exec -T pipeline cargo build --quiet --release --locked
+      # A fresh container, so that its peak of memory is the extract's and not the compiler's.
+      - run: docker compose restart pipeline
+      - name: Extract
+        run: |
+          start=$(date +%s)
+          docker compose exec -T -w /app ${WIKIRECAP_CONTACT:+-e WIKIRECAP_CONTACT} pipeline \
+            "$PROGRAM" extract "$MONTH" --languages "$LANGUAGES"
+          echo "EXTRACT_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+          echo "EXTRACT_PEAK_MB=$(( $(docker compose exec -T pipeline cat /sys/fs/cgroup/memory.peak) / 1000000 ))" >> "$GITHUB_ENV"
+      - name: Links
+        if: inputs.links
+        run: |
+          docker compose restart pipeline
+          start=$(date +%s)
+          docker compose exec -T -w /app ${WIKIRECAP_CONTACT:+-e WIKIRECAP_CONTACT} pipeline \
+            "$PROGRAM" propose "$MONTH" --languages "$LANGUAGES"
+          echo "LINKS_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+          echo "LINKS_PEAK_MB=$(( $(docker compose exec -T pipeline cat /sys/fs/cgroup/memory.peak) / 1000000 ))" >> "$GITHUB_ENV"
+      - name: Result
+        if: always()
+        run: |
+          {
+            echo "### $MONTH, $LANGUAGES"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Extract | ${EXTRACT_SECONDS:-failed} s, peak ${EXTRACT_PEAK_MB:-?} MB |"
+            echo "| Links and proposals | ${LINKS_SECONDS:-not run or failed} s, peak ${LINKS_PEAK_MB:-?} MB |"
+            echo "| Extract on disk | $(sudo du -sh "data/extracts/$MONTH" 2>/dev/null | cut -f1) |"
+            echo "| Disk of the runner | $(df -h / | awk 'NR==2 {print $3 " used, " $4 " free"}') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          sudo ls -l "data/extracts/$MONTH" 2>/dev/null | awk '{print $5, $9}'

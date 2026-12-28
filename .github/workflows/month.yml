@@ -1,0 +1,186 @@
+name: Month
+
+# The monthly run: extract a month, keep the extract as a release, detect the stories, have them reviewed and send
+# them to the site. The output holds counts and sizes only. Proposals leave the runner for the site alone, and answers
+# of the model only inside them: not in logs, artifacts or releases. A run from another branch than main is a trial: it
+# keeps and sends nothing, and cannot read the token of the site.
+on:
+  workflow_dispatch:
+    inputs:
+      month:
+        description: Month, such as 2026-11
+        required: true
+      languages:
+        description: Codes of the Wikipedias, separated by commas
+        default: de,en,es,fr,it,pl,pt
+      review:
+        description: Have a language model review the stories; without it nothing is sent to the site
+        type: boolean
+        default: true
+      fresh:
+        description: Extract again even when the month already has a release
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # the release
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  MONTH: ${{ inputs.month }}
+  LANGUAGES: ${{ inputs.languages }}
+  TAG: data-${{ inputs.month }}
+  ARCHIVE: wikirecap-extract-${{ inputs.month }}.tar
+  # A secret, so that the logs hide it.
+  WIKIRECAP_CONTACT: ${{ secrets.WIKIRECAP_CONTACT }}
+  WIKIRECAP_MODEL: ${{ vars.WIKIRECAP_MODEL }}
+  PROGRAM: /cache/target/release/wikirecap-pipeline
+  # The runner has 7.9 GB and does nothing else; seven languages peaked at 2.7 GB.
+  PIPELINE_MEMORY: 6g
+
+# Written out, because only then does GitHub add `pipefail`: a download that fails must fail its step.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  month:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    # Holds WIKIRECAP_IMPORT_TOKEN and is given only to main. An empty name is no environment.
+    environment:
+      name: ${{ github.ref == 'refs/heads/main' && 'production' || '' }}
+      # The run needs the secret only; the list of deployments is for those of the site.
+      deployment: false
+    steps:
+      - name: The month is well formed
+        run: '[[ "$MONTH" =~ ^[0-9]{4}-(0[1-9]|1[0-2])$ ]]'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: 3.53.1
+      # The user in the container has the number 1000, the one of this machine another.
+      - run: mkdir -p data/extracts && sudo chown -R 1000:1000 data
+      - run: task up
+      - name: Build
+        run: docker compose exec -T pipeline cargo build --quiet --release --locked
+
+      - name: Take the extract from its release
+        id: kept
+        if: ${{ !inputs.fresh }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release download "$TAG" --pattern "$ARCHIVE" --output - |
+              sudo tar -x -C data/extracts
+            sudo chown -R 1000:1000 data
+          fi
+          complete=true
+          for lang in ${LANGUAGES//,/ }; do
+            if [[ ! -f "data/extracts/$MONTH/$lang-articles.tsv.gz" ]]; then complete=false; fi
+          done
+          echo "complete=$complete" >> "$GITHUB_OUTPUT"
+      # Adds the languages that the kept extract lacks and leaves the others as they are.
+      - name: Extract
+        if: steps.kept.outputs.complete != 'true'
+        run: |
+          docker compose exec -T -w /app ${WIKIRECAP_CONTACT:+-e WIKIRECAP_CONTACT} pipeline \
+            "$PROGRAM" extract "$MONTH" --languages "$LANGUAGES"
+          # The program skips a language without a clickstream and ends well, but this run was asked for all of them.
+          for lang in ${LANGUAGES//,/ }; do
+            if [[ ! -f "data/extracts/$MONTH/$lang-articles.tsv.gz" ]]; then
+              echo "$lang could not be extracted. Wait until its clickstream is published, or leave it out."
+              exit 1
+            fi
+          done
+      # A release of data: its tag starts with data-, and it is never the latest release.
+      # Releases of the program are tagged v1.2.3, and only those may start a workflow.
+      - name: Keep the extract as a release
+        if: steps.kept.outputs.complete != 'true' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -c -f "$ARCHIVE" -C data/extracts "$MONTH"
+          languages=$(jq -r '.wikis | keys | join(", ")' "data/extracts/$MONTH/manifest.json")
+          notes="What people read and clicked on Wikipedia in $MONTH ($languages), as extracted from Wikimedia's clickstream and pageviews dumps, which are CC0. The format is described in docs/data.md."
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # A download that fails stops the step. An archive that cannot be read is replaced: that is what `fresh` is for.
+            gh release download "$TAG" --pattern "$ARCHIVE" --output kept.tar
+            kept=$(tar -x -O -f kept.tar "$MONTH/manifest.json" | jq -r '.wikis | keys[]') || kept=""
+            for lang in $kept; do
+              if [[ ! -f "data/extracts/$MONTH/$lang-articles.tsv.gz" ]]; then
+                echo "The release also holds $lang and would lose it. Run again with $lang among the languages."
+                exit 1
+              fi
+            done
+            gh release upload "$TAG" "$ARCHIVE" --clobber
+            gh release edit "$TAG" --latest=false --notes "$notes"
+          else
+            gh release create "$TAG" "$ARCHIVE" --title "Data $MONTH" --latest=false --notes "$notes"
+          fi
+
+      - name: Stories
+        id: stories
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          REVIEW: ${{ inputs.review }}
+        # Prints the number of stories of each language and the checks that failed, and fails with them.
+        run: |
+          review=(); if [[ "$REVIEW" == true ]]; then review=(--review); fi
+          docker compose exec -T -w /app ${WIKIRECAP_CONTACT:+-e WIKIRECAP_CONTACT} ${WIKIRECAP_MODEL:+-e WIKIRECAP_MODEL} \
+            -e ANTHROPIC_API_KEY -e OPENAI_API_KEY -e GEMINI_API_KEY pipeline \
+            "$PROGRAM" propose "$MONTH" --languages "$LANGUAGES" "${review[@]}"
+
+      - name: Result
+        if: always()
+        run: |
+          {
+            echo "### $MONTH, $LANGUAGES"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Extract | $(du -sh "data/extracts/$MONTH" 2>/dev/null | cut -f1), ${{ steps.kept.outputs.complete == 'true' && 'from the release' || 'extracted now' }} |"
+            echo "| Documents | $(find "data/proposals/$MONTH" -name '*.json' 2>/dev/null | wc -l) |"
+            echo "| Reviews | $(find "data/reviews/$MONTH" -name '*.json' 2>/dev/null | wc -l) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Also after failed checks: those documents are written too, and the site keeps such a month private.
+      # When the step failed earlier than that, there are no documents and nothing is sent. Without the review nothing is
+      # sent either: such documents list no problem, so the site would publish a month that nobody and nothing looked at.
+      - name: Send to the site
+        if: ${{ !cancelled() && steps.stories.outcome != 'skipped' && inputs.review && github.ref == 'refs/heads/main' }}
+        env:
+          SITE: ${{ vars.WIKIRECAP_SITE }}
+          IMPORT_TOKEN: ${{ secrets.WIKIRECAP_IMPORT_TOKEN }}
+        # Prints the language, the status and curl's exit code only: what is sent, and what the site answers, may be
+        # private, and a message of curl can name an address.
+        run: |
+          if [[ -z "$SITE" || -z "$IMPORT_TOKEN" ]]; then
+            echo "Nothing sent: WIKIRECAP_SITE or WIKIRECAP_IMPORT_TOKEN is not set."
+            exit 0
+          fi
+          failed=0
+          shopt -s nullglob
+          for proposal in "data/proposals/$MONTH"/*.json; do
+            lang=$(basename "$proposal" .json)
+            # The token goes in through a pipe, because a command line can be read by other programs.
+            # Not redirected either: only the address that was set may get the token and the files.
+            # The tries last longer than a restart of the site, and sending a language again only replaces it.
+            code=0
+            status=$(printf 'Authorization: Bearer %s\n' "$IMPORT_TOKEN" |
+              curl --silent --output /dev/null --write-out '%{http_code}' --proto '=https' \
+                --max-time 120 --retry 6 --retry-delay 15 --retry-connrefused --header @- \
+                --form "views=@data/extracts/$MONTH/$lang-articles.tsv.gz" --form "proposal=@$proposal" \
+                "${SITE%/}/api/import/$MONTH/$lang") || code=$?
+            echo "$lang: $status (curl $code)"
+            if [[ "$status" != 200 ]]; then failed=1; fi
+          done
+          exit "$failed"

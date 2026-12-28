@@ -1,0 +1,11 @@
+.git
+data
+.obsidian
+.idea
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+**/target
+web/public/build
+web/storage

@@ -1,0 +1,16 @@
+{
+  "month": "2026-11",
+  "note": "Counts from the earlier prototype. Titles are kept out of the repository; see docs/data.md.",
+  "pl": {
+    "clickstream_rows": 1466461,
+    "articles": 493253,
+    "transitions": 849713,
+    "lowest_top_views": 3468
+  },
+  "en": {
+    "clickstream_rows": 30277261,
+    "articles": 4584471,
+    "transitions": 21046840,
+    "lowest_top_views": 87258
+  }
+}

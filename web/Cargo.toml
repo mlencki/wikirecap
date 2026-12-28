@@ -1,0 +1,61 @@
+[package]
+name = "wikirecap-web"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+# Keep `app` as the library name when renaming the package.
+[lib]
+name = "app"
+
+[dependencies]
+# In beta, and every release may break something, so the version is exact.
+laravel-rust = { version = "=0.4.0", features = ["database-postgres"] }
+jiff = "1"
+mimalloc = "0.1"
+percent-encoding = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+flate2 = "1"
+csv = "1"
+resvg = "0.51"
+# Only what errors need: no panic hook (the framework reports panics), no sessions, logs, metrics or tracing.
+sentry = { version = "0.49.6", default-features = false, features = ["reqwest", "rustls"] }
+# Compares the token of the monthly run without telling by the time how much of it was right.
+subtle = "2"
+tokio = { version = "1", features = ["sync"] }
+tracing = "0.1"
+ts-rs = "12.0.1"
+url = "2"
+tower-http = { version = "0.7", features = ["compression-br", "compression-gzip"] }
+wikirecap-shared-types = { path = "../shared-types" }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+missing_errors_doc = "allow"
+# Only here, not in the pipeline.
+# `write!` would add an error that cannot happen to every piece of a text.
+format_push_string = "allow"
+# Fields are named as the pages read them.
+struct_field_names = "allow"
+# `assert_eq!(list, [])` often needs the type of the empty list written out.
+assert_is_empty = "allow"
+
+# Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[dev-dependencies]
+base64 = "0.23"
+sha2 = "0.11"
+tempfile = "3.27.0"
+sentry = { version = "0.49.6", default-features = false, features = ["test"] }

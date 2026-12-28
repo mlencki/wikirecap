@@ -1,0 +1,189 @@
+# Everything runs in Docker; nothing but Docker and Task is needed on the computer.
+version: "3"
+
+# Keys for --review and the contact for Wikimedia; see pipeline/.env.example. A missing file is fine.
+dotenv: [pipeline/.env]
+
+vars:
+  RUN: docker compose exec -T pipeline
+  # For long jobs. Without -T, Ctrl+C also stops the program in the container, not only the task.
+  LONG: docker compose exec -w /app -e WIKIRECAP_CONTACT
+  # Keys and the model for --review. Another provider needs its own variable here and in
+  # .github/workflows/month.yml.
+  AI: -e WIKIRECAP_MODEL -e ANTHROPIC_API_KEY -e OPENAI_API_KEY -e GEMINI_API_KEY
+  WEB: docker compose exec -T web
+
+tasks:
+  default:
+    desc: List the commands
+    silent: true
+    cmds: [task --list]
+
+  up:
+    desc: Build the development container of the pipeline if needed and start it
+    silent: true
+    cmds: [docker compose up -d --build --quiet-pull pipeline]
+
+  down:
+    desc: Stop and remove all containers of the project, also the website and its database. The data stays
+    cmds: [docker compose down]
+
+  shell:
+    desc: Open a shell in the development container of the pipeline
+    cmds: [docker compose exec pipeline bash]
+
+  fmt:
+    desc: Format the Rust code of the pipeline and the shared types
+    cmds: ["{{.RUN}} cargo fmt --all"]
+
+  test:
+    desc: Run tests of the pipeline; add a name to run only some, e.g. task test -- ranking
+    cmds: ["{{.RUN}} cargo test --quiet --locked {{.CLI_ARGS}}"]
+
+  check:
+    desc: Formatting, linter and tests of the pipeline and the shared types. Must pass before a commit; the website has web:check
+    cmds:
+      - "{{.RUN}} cargo fmt --all --check"
+      - "{{.RUN}} cargo clippy --quiet --locked --all-targets -- -D warnings"
+      - "{{.RUN}} cargo test --quiet --locked"
+      # Clippy skips a dependency, so the shared types are checked as a package of their own.
+      - "{{.RUN}} cargo clippy --quiet --locked --all-targets --manifest-path ../shared-types/Cargo.toml -- -D warnings"
+      - "{{.RUN}} cargo test --quiet --locked --manifest-path ../shared-types/Cargo.toml"
+
+  web:up:
+    desc: Start the development container of the website and its database
+    silent: true
+    cmds: [docker compose up -d --build --quiet-pull web]
+
+  web:setup:
+    desc: Prepare a fresh copy of the website for development, with its own encryption key
+    cmds:
+      - "{{.WEB}} npm ci"
+      - "{{.WEB}} sh -c 'test -f .env || (cp .env.example .env && laravel key:generate)'"
+      - task: web:migrate
+
+  web:migrate:
+    desc: Update the development database
+    cmds: ["{{.WEB}} laravel migrate"]
+
+  web:import:
+    desc: Load a month made by `task propose`, e.g. task web:import -- 2026-11 --publish
+    vars:
+      MONTH: '{{index (splitList " " .CLI_ARGS) 0}}'
+      OPTIONS: '{{join " " (rest (splitList " " .CLI_ARGS))}}'
+    preconditions:
+      - sh: ls data/proposals/{{.MONTH}}/*.json
+        msg: "No data/proposals/<month>/*.json. Give the month first, e.g. task web:import -- 2026-11 --publish"
+    cmds:
+      # The views first, so that a month never becomes public without them.
+      - "{{.WEB}} laravel views:import ../data/extracts/{{.MONTH}}"
+      # Every language the pipeline wrote; one that is not in web/src/languages.rs stops the import.
+      - "{{.WEB}} sh -c 'for file in ../data/proposals/{{.MONTH}}/*.json; do laravel month:import $file {{.OPTIONS}} || exit 1; done'"
+
+  web:import-views:
+    desc: Load the daily views of every extracted month, for the years
+    cmds:
+      - "{{.WEB}} sh -c 'for month in ../data/extracts/*/; do laravel views:import $month || exit 1; done'"
+
+  web:publish:
+    desc: Make a month public, e.g. task web:publish -- 2026-11 (add --lang pl for one language)
+    cmds:
+      - "{{.WEB}} laravel month:publish {{.CLI_ARGS}}"
+
+  web:hold:
+    desc: Hide a month again, also a published one, e.g. task web:hold -- 2026-11
+    cmds:
+      - "{{.WEB}} laravel month:hold {{.CLI_ARGS}}"
+
+  web:months:
+    desc: Say what a check for new months would do; starts nothing and writes nothing
+    cmds:
+      # Without -T, so that Ctrl+C also stops the questions to Wikimedia.
+      - docker compose exec web laravel months:check --dry-run
+
+  web:dev:
+    desc: Run the website at http://localhost:8300 and rebuild it after every change
+    cmds:
+      - "{{.WEB}} npm run build"
+      - docker compose exec web npm run dev
+
+  web:check:
+    desc: Formatting, linters and tests of the website. Must pass before a commit
+    cmds:
+      - "{{.WEB}} cargo fmt --check"
+      - "{{.WEB}} cargo clippy --quiet --locked --all-targets -- -D warnings"
+      - "{{.WEB}} cargo test --quiet --locked"
+      - "{{.WEB}} npm run --silent types:check"
+      - "{{.WEB}} npm run --silent test"
+      - "{{.WEB}} npm run --silent check"
+
+  web:browser:
+    desc: "Browser tests in Chromium, about five minutes: paths of a visitor, fitting on six screens with pictures in web/storage/browser, accessibility, previews, pages without scripts. E.g. task web:browser -- fits, or -- --last-failed"
+    cmds:
+      - task: web:browser:serve
+      - docker compose run --rm -T browser npx playwright test --project=chromium {{.CLI_ARGS}}
+
+  web:browser:all:
+    desc: The basic paths of a visitor in Chromium, Firefox and WebKit. Before a deployment
+    cmds:
+      - task: web:browser:serve
+      - docker compose run --rm -T browser npx playwright test --project=chromium --project=firefox --project=webkit --grep @basic {{.CLI_ARGS}}
+
+  web:image:
+    desc: Build the image of the site and try it as the server runs it, beside an empty database of its own
+    cmds:
+      # Its cache stays for the next build. `docker buildx rm wikirecap-limited` removes both, also to change the limit.
+      - defer: docker buildx stop wikirecap-limited
+      # A builder of its own with 3 GB and no swap, as the containers have: a build outside it has no limit.
+      - docker buildx inspect wikirecap-limited > /dev/null 2>&1 || docker buildx create --name wikirecap-limited --driver docker-container --driver-opt memory=3g --driver-opt memory-swap=3g > /dev/null
+      - docker buildx build --builder wikirecap-limited --load --quiet -f docker/web.Dockerfile -t wikirecap-site .
+      - docker/try-site.sh wikirecap-site
+
+  web:browser:motion:
+    desc: Measures smoothness and the drift of the background and films the transitions (web/storage/browser/film); prints numbers, fails nothing. After a change of motion
+    cmds:
+      - task: web:browser:serve
+      - docker compose run --rm -T browser npx playwright test --project=motion {{.CLI_ARGS}}
+
+  web:capacity:
+    desc: Measure how much of a screen the layout can fill, on real pages of the development website. After a change of how titles are placed
+    cmds:
+      - docker compose run --rm -T -e SITE=http://localhost:8000 browser node e2e/capacity.ts
+
+  web:lighthouse:
+    desc: Measure pages of the development website with Lighthouse; reports go to web/storage/lighthouse. E.g. task web:lighthouse -- /about /en/2026-11
+    cmds:
+      - docker compose run --rm -T -e LIGHTHOUSE_SITE browser e2e/lighthouse.sh {{.CLI_ARGS}}
+
+  web:browser:serve:
+    internal: true
+    cmds:
+      - docker compose exec -T database sh -c 'psql -U wikirecap -lqt | cut -d"|" -f1 | grep -qw wikirecap_browser || createdb -U wikirecap wikirecap_browser'
+      - "{{.WEB}} npm run --silent build -- --logLevel warn"
+      - "{{.WEB}} e2e/serve.sh"
+
+  build:
+    internal: true
+    cmds: ["{{.RUN}} cargo build --quiet --release --locked"]
+
+  extract:
+    desc: Download months and reduce them, e.g. task extract -- 2026-11 2026-10
+    cmds:
+      - task: build
+      - "{{.LONG}} pipeline /cache/target/release/wikirecap-pipeline extract {{.CLI_ARGS}}"
+
+  stories:
+    desc: Show the strongest stories and groups of an extracted month, e.g. task stories -- 2026-11
+    cmds:
+      - task: build
+      - "{{.LONG}} {{.AI}} pipeline /cache/target/release/wikirecap-pipeline stories {{.CLI_ARGS}}"
+
+  propose:
+    desc: Write the documents for the website, e.g. task propose -- 2026-11 --review
+    cmds:
+      - task: build
+      - "{{.LONG}} {{.AI}} pipeline /cache/target/release/wikirecap-pipeline propose {{.CLI_ARGS}}"
+
+  verify:
+    desc: Compare the real extract and the stories of 2026-11 with the prototype's results. Needs those results in data/reference, which are not in the repository
+    cmds: ["docker compose exec pipeline cargo test --quiet --release --locked --test reference -- --ignored --nocapture"]

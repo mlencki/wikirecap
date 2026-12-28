@@ -1,0 +1,72 @@
+# The stack of the server: the site and the watcher for new months, both from the image that GitHub Actions
+# builds (docker/web.Dockerfile, .github/workflows/image.yml). Nothing is built on the server.
+#
+# - No ports: the proxy in front of the site reaches `site` on 8000 and ends HTTPS.
+# - PostgreSQL is not here: the server keeps it apart, with backups of its own. DATABASE_URL names it.
+# - Every ${NAME} is set on the server, never in the repository. What each is for: web/.env.example,
+#   and for SITE_IMAGE the comment below.
+
+x-site: &site
+  # ghcr.io/<owner>/<repository>:<tag>. The tag is `main` for the newest image, or a commit to go back to.
+  image: ${SITE_IMAGE:?}
+  pull_policy: always
+  restart: unless-stopped
+  # The program finishes what it is doing for up to 20 seconds. The default would kill it after 10.
+  stop_grace_period: 30s
+
+x-environment: &environment
+  APP_ENV: production
+  # With debugging on, an error shows its cause and the request to every visitor.
+  APP_DEBUG: "false"
+  APP_KEY: ${APP_KEY:?}
+  APP_URL: ${APP_URL:?}
+  DATABASE_URL: ${DATABASE_URL:?}
+  # Not in memory: the two containers and the commands share what is kept, and the locks.
+  CACHE_STORE: database
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  SENTRY_DSN: ${SENTRY_DSN:-}
+
+services:
+  site:
+    <<: *site
+    mem_limit: 512m
+    memswap_limit: 512m
+    environment:
+      <<: *environment
+      SITE_LOG_DAYS: ${SITE_LOG_DAYS:-14}
+      SENTRY_BROWSER_DSN: ${SENTRY_BROWSER_DSN:-}
+      IMPORT_TOKEN: ${IMPORT_TOKEN:-}
+    healthcheck:
+      # The image has no curl, so the shell opens the connection itself.
+      test:
+        - CMD
+        - bash
+        - -c
+        - exec 3<>/dev/tcp/127.0.0.1/8000 && printf 'GET /up HTTP/1.0\r\n\r\n' >&3 && head -n 1 <&3 | grep -q ' 200 '
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      # The site answers only after its migrations, and one of them reads every stored month
+      # (docs/adr/0025-month-stored-by-story.md). A site that answers earlier is healthy at once.
+      start_period: 10m
+
+  # Looks for new months and starts their runs (docs/architecture.md, "The watcher"). Without its token and
+  # repository it ends with an error and is started again, which is how a missing setting is seen.
+  watcher:
+    <<: *site
+    mem_limit: 256m
+    memswap_limit: 256m
+    command: ["wikirecap-web", "months:watch"]
+    environment:
+      <<: *environment
+      WATCH_GITHUB_TOKEN: ${WATCH_GITHUB_TOKEN:-}
+      WATCH_REPOSITORY: ${WATCH_REPOSITORY:-}
+      WATCH_SIGN_OF_LIFE: ${WATCH_SIGN_OF_LIFE:-}
+      WATCH_MAIL_TO: ${WATCH_MAIL_TO:-}
+      WATCH_MAIL_FROM: ${WATCH_MAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      WIKIRECAP_CONTACT: ${WIKIRECAP_CONTACT:-}
+    # The site brings the database up to date when it starts.
+    depends_on:
+      site:
+        condition: service_healthy

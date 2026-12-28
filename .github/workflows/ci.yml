@@ -1,0 +1,82 @@
+name: CI
+
+# Pull requests, also from forks, and what lands on main. A branch is checked once it has a pull request.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  COMPOSE_FILE: compose.yml:compose.ci.yml
+  CARGO_FOLDER: /tmp/cargo
+
+# Each job keeps the crates it downloaded and what they compiled to, until a Cargo file or the Dockerfile, which names
+# the version of Rust, changes. The project's own crates are left out: they are compiled in every run.
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: 3.53.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cargo
+        with:
+          path: |
+            ${{ env.CARGO_FOLDER }}/home/registry/index
+            ${{ env.CARGO_FOLDER }}/home/registry/cache
+            ${{ env.CARGO_FOLDER }}/home/git/db
+            ${{ env.CARGO_FOLDER }}/target
+          key: cargo-pipeline-${{ hashFiles('docker/pipeline.Dockerfile', 'pipeline/Cargo.*', 'shared-types/Cargo.*') }}
+      # The user in the container has the number 1000, the one of this machine another.
+      - run: mkdir -p "$CARGO_FOLDER"/{home,target} && sudo chown -R 1000:1000 "$CARGO_FOLDER"
+      - run: task up
+      - run: task check
+      - name: Leave only the crates of others for the cache
+        if: steps.cargo.outputs.cache-hit != 'true'
+        run: |
+          docker compose exec -T pipeline cargo clean --quiet --locked -p wikirecap-pipeline -p wikirecap-shared-types
+          sudo chown -R "$(id -u)" "$CARGO_FOLDER"
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: 3.53.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cargo
+        with:
+          path: |
+            ${{ env.CARGO_FOLDER }}/home/registry/index
+            ${{ env.CARGO_FOLDER }}/home/registry/cache
+            ${{ env.CARGO_FOLDER }}/home/git/db
+            ${{ env.CARGO_FOLDER }}/target
+          key: cargo-web-${{ hashFiles('docker/web.Dockerfile', 'web/Cargo.*', 'shared-types/Cargo.*') }}
+      # The user in the containers has the number 1000, the one of this machine another, and both write here.
+      - run: mkdir -p "$CARGO_FOLDER"/{home,target} && sudo chown -R 1000:1000 "$CARGO_FOLDER" web
+      - run: task web:up
+      - run: task web:setup
+      - run: task web:check
+      # Every test in Chromium, and the basic paths in the other two (web/playwright.config.ts).
+      - run: task web:browser -- --project=firefox --project=webkit
+      - name: Leave only the crates of others for the cache
+        if: steps.cargo.outputs.cache-hit != 'true'
+        run: |
+          docker compose exec -T web cargo clean --quiet --locked -p wikirecap-web -p wikirecap-shared-types
+          sudo chown -R "$(id -u)" "$CARGO_FOLDER"

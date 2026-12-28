@@ -1,0 +1,50 @@
+[package]
+name = "wikirecap-pipeline"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+description = "Turns Wikimedia dumps into small monthly extracts"
+
+[dependencies]
+anyhow = "1.0.105"
+backon = { version = "1.7.1", default-features = false, features = ["std-blocking-sleep"] }
+bstr = { version = "1.14.0", features = ["serde"] }
+btoi = "0.5.0"
+clap = { version = "4.6.10", features = ["derive", "env"] }
+csv = "1.4.0"
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
+genai = "0.7.7"
+indexmap = "2.15.0"
+jiff = "1.1.1"
+# Not on crates.io. The commit is tag v1.3.1. Another version can give other stories, so run `task verify` after a change.
+network_partitions = { git = "https://github.com/graspologic-org/graspologic-native", rev = "773181488b4e5b81925e302b972b294fd51f61a4" }
+petgraph = { version = "0.8.3", default-features = false, features = ["std"] }
+# Its `SmallRng` may give other numbers in another version, and so other stories: run `task verify` after a change.
+rand = "0.10"
+rustc-hash = "2.1.5"
+schemars = "1.2.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", features = ["rt", "time"] }
+ureq = "3.6.0"
+wikirecap-shared-types = { path = "../shared-types" }
+
+[dev-dependencies]
+proptest = "1.12.0"
+tempfile = "3.27.0"
+tiny_http = "0.12.0"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+missing_errors_doc = "allow"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1

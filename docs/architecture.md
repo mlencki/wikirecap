@@ -175,4 +175,6 @@ Errors of the live site, from the server and from the browser, go to Sentry, whi
 
 **Browser.** `web/resources/js/reporting.ts` loads `sentry.ts` as a separate file when the browser is idle; errors before that are not reported. Only uncaught errors and rejected promises are sent, without sessions, breadcrumbs, tracing or replay, and with the page address without query or fragment. `beforeSend` and `dataCollection` keep back the rest.
 
+**The version.** Both name the release of the program that failed, such as `wikirecap-web@1.2.3`. `image.yml` gives the tag of the release to the image as `SITE_VERSION`, and the About page shows the same number. Any other build has no version: its reports name none, and neither does the page.
+
 The pipeline's runs are not reported here.

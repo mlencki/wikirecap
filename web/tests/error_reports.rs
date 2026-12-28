@@ -1,7 +1,7 @@
 mod common;
 
 use app::error_reports::release;
-use common::collect;
+use common::{RELEASE, collect};
 use laravel::testing::prelude::*;
 use sentry::protocol::{Breadcrumb, Context, Event, Exception, Frame, Request, Stacktrace, User};
 
@@ -56,8 +56,15 @@ async fn an_error_returned_by_a_handler_sends_one_event(app: Application) {
     assert_eq!(request.method.as_deref(), Some("GET"));
     assert_eq!(request.url.as_ref().map(sentry::protocol::Url::path), Some("/failing/error"));
     assert_eq!(request.url.as_ref().and_then(|url| url.query()), None);
-    assert_eq!(events[0].release.as_deref(), Some(release()));
+    assert_eq!(events[0].release.as_deref(), Some(RELEASE));
     assert_eq!(events[0].environment.as_deref(), Some("testing"));
+}
+
+#[laravel::test]
+async fn reports_name_the_release_and_no_version_for_another_build(app: Application) {
+    assert_eq!(release(app.config()), None);
+    let app = app::testing::configure().with_env("SITE_VERSION", "v1.2.3").create();
+    assert_eq!(release(app.config()).as_deref(), Some(RELEASE));
 }
 
 /// Nothing adds these today. The day a library does, they must not go out.
@@ -137,12 +144,13 @@ async fn the_page_gets_the_browser_address_only_when_it_is_set_and_valid(app: Ap
     app.get("/about").await.assert_ok().assert_dont_see("sentry-dsn");
     let app = app::testing::configure().with_env("SENTRY_BROWSER_DSN", "sentry.invalid/2").create();
     app.get("/about").await.assert_ok().assert_dont_see("sentry-dsn");
-    let app =
-        app::testing::configure().with_env("SENTRY_BROWSER_DSN", "https://public@sentry.invalid/2").create();
+    let settings = [("SENTRY_BROWSER_DSN", "https://public@sentry.invalid/2"), ("SITE_VERSION", "v1.2.3")];
+    let app = app::testing::configure().with_envs(settings).create();
     app.get("/about")
         .await
         .assert_ok()
         .assert_see(r#"<meta name="sentry-dsn" content="https://public@sentry.invalid/2">"#)
+        .assert_see(&format!(r#"<meta name="sentry-release" content="{RELEASE}">"#))
         .assert_header_contains("content-security-policy", "https://*.wikipedia.org https://sentry.invalid;");
 }
 

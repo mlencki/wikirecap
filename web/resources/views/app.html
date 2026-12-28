@@ -12,6 +12,7 @@
         {% if sentry_dsn is defined %}
             {# Read by reporting.ts, which loads the reporter of errors only when the page names a project. #}
             <meta name="sentry-dsn" content="{{ sentry_dsn }}">
+            {% if sentry_release %}<meta name="sentry-release" content="{{ sentry_release }}">{% endif %}
         {% endif %}
         {{ inertia_head }}
         {{ vite_react_refresh() }}

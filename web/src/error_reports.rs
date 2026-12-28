@@ -10,6 +10,7 @@ use sentry::types::Dsn;
 use sentry::{ClientInitGuard, ClientOptions};
 
 use crate::config::error_reports::ErrorReports;
+use crate::config::version::Version;
 
 /// Keeps the client while the application runs: dropping it sends what is still waiting, which matters for a
 /// command that fails and exits at once.
@@ -17,23 +18,25 @@ pub struct Reporting {
     _guard: Option<ClientInitGuard>,
 }
 
-/// The name and version of this build, as Sentry shows it.
+/// The name and version of this release, as Sentry shows it. None for a build that is not a release.
 #[must_use]
-pub fn release() -> &'static str {
-    concat!(env!("CARGO_PKG_NAME"), "@", env!("CARGO_PKG_VERSION"))
+pub fn release(config: &Config) -> Option<String> {
+    let version = config.section::<Version>();
+    version.number().map(|number| format!("{}@{number}", env!("CARGO_PKG_NAME")))
 }
 
 pub fn start(config: &Config) -> Reporting {
     let dsn = config.section::<ErrorReports>().server();
-    Reporting { _guard: dsn.and_then(|dsn| options(dsn, config.app.env.as_str())).map(sentry::init) }
+    let options = dsn.and_then(|dsn| options(dsn, config.app.env.as_str(), release(config)));
+    Reporting { _guard: options.map(sentry::init) }
 }
 
 /// None for an invalid address, so that no client is made.
 #[must_use]
-pub fn options(dsn: &str, environment: &str) -> Option<ClientOptions> {
+pub fn options(dsn: &str, environment: &str, release: Option<String>) -> Option<ClientOptions> {
     let dsn: Dsn = dsn.parse().ok()?;
     let mut options = ClientOptions::new()
-        .release(release())
+        .maybe_release(release)
         .environment(environment.to_owned())
         .send_default_pii(false)
         .max_breadcrumbs(0)

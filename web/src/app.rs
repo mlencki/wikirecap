@@ -74,6 +74,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_views(|views, config| {
             if let Some(dsn) = config.section::<ErrorReports>().browser() {
                 views.share("sentry_dsn", dsn);
+                views.share("sentry_release", error_reports::release(config));
             }
         })
         .with_routing(|routing, config| {

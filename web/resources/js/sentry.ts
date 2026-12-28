@@ -11,15 +11,16 @@ import {
     makeFetchTransport,
 } from '@sentry/browser';
 
-export function start(dsn: string): void {
-    const client = new BrowserClient(options(dsn));
+export function start(dsn: string, release?: string): void {
+    const client = new BrowserClient(options(dsn, release));
     getCurrentScope().setClient(client);
     client.init();
 }
 
-export function options(dsn: string): ConstructorParameters<typeof BrowserClient>[0] {
+export function options(dsn: string, release?: string): ConstructorParameters<typeof BrowserClient>[0] {
     return {
         dsn,
+        release,
         environment: import.meta.env.MODE,
         transport: makeFetchTransport,
         stackParser: defaultStackParser,

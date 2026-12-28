@@ -1,7 +1,7 @@
 name: Image
 
-# The image of the site as the server runs it. A pull request that touches the site builds and tries it;
-# main also keeps it in the registry of GitHub and then asks the server to take it.
+# The image of the site as the server runs it. A pull request that touches the site builds and tries it, and so
+# does main. A release of the program also keeps it in the registry of GitHub and then asks the server to take it.
 on:
   pull_request:
     paths: &site
@@ -15,7 +15,8 @@ on:
   push:
     branches: [main]
     paths: *site
-  workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -29,16 +30,20 @@ env:
 
 jobs:
   image:
+    # Releases of data (`data-2026-11`) are not versions of the program.
+    if: github.event_name != 'release' || startsWith(github.ref_name, 'v')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
       packages: write
     steps:
-      # `main` is what the server takes, so running an old run again would put old code beside a newer database.
-      - name: An old run is not run again
-        if: github.run_attempt > 1 && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        run: echo "To build and deploy main again, start this workflow by hand." && exit 1
+      # `latest` is what the server takes, so running an old run again would put old code beside a newer database.
+      - name: Only the newest release is deployed
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" = "$GITHUB_REF_NAME"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -55,24 +60,24 @@ jobs:
       - name: Try it beside an empty database
         run: docker/try-site.sh wikirecap-site
       - name: Keep it in the registry
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.event_name == 'release'
         env:
           TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
         run: |
           echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
-          for tag in "$GITHUB_SHA" main; do
+          for tag in "$GITHUB_REF_NAME" latest; do
             docker tag wikirecap-site "$IMAGE:$tag"
             docker push --quiet "$IMAGE:$tag"
           done
-          echo "\`$IMAGE:$GITHUB_SHA\`, $(docker image ls wikirecap-site --format '{{.Size}}')" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`$IMAGE:$GITHUB_REF_NAME\`, $(docker image ls wikirecap-site --format '{{.Size}}')" >> "$GITHUB_STEP_SUMMARY"
 
-  # The server pulls the image tagged `main` and replaces its containers (compose.prod.yml). The site brings the
+  # The server pulls the image tagged `latest` and replaces its containers (compose.prod.yml). The site brings the
   # database up to date when it starts, and the watcher waits until the site is healthy. This job only asks: it is
   # green when the server took the request, not when the new version answers.
   deploy:
     needs: image
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

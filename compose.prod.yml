@@ -7,7 +7,7 @@
 #   and for SITE_IMAGE the comment below.
 
 x-site: &site
-  # ghcr.io/<owner>/<repository>:<tag>. The tag is `main` for the newest image, or a commit to go back to.
+  # ghcr.io/<owner>/<repository>:<tag>. The tag is `latest` for the newest release, or a version such as `v1.2.3` to go back to.
   image: ${SITE_IMAGE:?}
   pull_policy: always
   restart: unless-stopped

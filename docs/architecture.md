@@ -101,9 +101,9 @@ To add a language to the site:
 
 A month that is not published never appears at a public address, also not in the JSON that the pages load. Its content never appears in the logs or artifacts of GitHub Actions: the workflow prints only the language, the status of each answer and the exit code of `curl`.
 
-**The token of the monthly run** is one secret in two places: `IMPORT_TOKEN` of the site and `WIKIRECAP_IMPORT_TOKEN` in the environment `production` on GitHub ([adr/0022](adr/0022-shared-token-for-the-monthly-run.md)). That environment is given only to runs on `main`. While the site has no token, or one of fewer than 32 characters, the address answers 404. A wrong token gets a 401 before the files are read. The workflow sends nothing while the secret or the variable `WIKIRECAP_SITE` is missing, from another branch than `main`, or when it was started without the review.
+**The token of the monthly run** is one secret in two places: `IMPORT_TOKEN` of the site and `WIKIRECAP_IMPORT_TOKEN` in the environment `production` on GitHub ([adr/0022](adr/0022-shared-token-for-the-monthly-run.md)). That environment is given only to runs on `main` and for releases of the program. While the site has no token, or one of fewer than 32 characters, the address answers 404. A wrong token gets a 401 before the files are read. The workflow sends nothing while the secret or the variable `WIKIRECAP_SITE` is missing, from another branch than `main`, or when it was started without the review.
 
-**The token of the watcher** allows more than the watcher does: "Actions: write" covers every workflow of the repository. Whoever has it can start any workflow with any inputs, cancel runs, and delete runs and logs. A run of `Month` can replace a release and make a withdrawn month public again; a run of `Image` on `main` deploys. The token cannot change code or read secrets. If it leaks: revoke it on GitHub, look at the runs, and withdraw again the months that were withdrawn.
+**The token of the watcher** allows more than the watcher does: "Actions: write" covers every workflow of the repository. Whoever has it can start any workflow with any inputs, cancel runs, and delete runs and logs. A run of `Month` can replace a release and make a withdrawn month public again. The token cannot change code or read secrets. If it leaks: revoke it on GitHub, look at the runs, and withdraw again the months that were withdrawn.
 
 ## The watcher
 
@@ -140,7 +140,7 @@ None of the first six is written to a log or an error message.
 
 ## Deployment
 
-`compose.prod.yml` is the stack of the server: `site` serves, `watcher` watches. After a merge to `main` that touches the site, `.github/workflows/image.yml` builds the image, tries it and pushes it, and its job `deploy` asks the server to pull it ([adr/0021](adr/0021-site-as-a-container-image.md), [adr/0024](adr/0024-deployment-by-a-webhook.md)). The job is green when the server took the request; whether the new version started is seen on the server. `site` brings the database up to date when it starts; `watcher` starts when `site` is healthy. The trial of the image is `docker/try-site.sh` (`task web:image`).
+`compose.prod.yml` is the stack of the server: `site` serves, `watcher` watches. A release of the program (`v1.2.3`) makes `.github/workflows/image.yml` build the image, try it and push it, and its job `deploy` asks the server to pull it ([adr/0021](adr/0021-site-as-a-container-image.md), [adr/0024](adr/0024-deployment-by-a-webhook.md)). The job is green when the server took the request; whether the new version started is seen on the server. `site` brings the database up to date when it starts; `watcher` starts when `site` is healthy. The trial of the image is `docker/try-site.sh` (`task web:image`).
 
 What the server provides:
 

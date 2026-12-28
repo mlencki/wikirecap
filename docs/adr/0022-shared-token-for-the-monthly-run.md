@@ -11,7 +11,7 @@ The monthly run is in GitHub Actions ([0011](0011-monthly-run-in-github-actions.
 
 - One random token, kept on GitHub and in the settings of the site, sent as `Authorization: Bearer` over HTTPS and compared in constant time.
 - The address exists only while the site has a token of at least 32 characters. A shorter one counts as none, with a warning in the log, instead of stopping the site: the public pages do not depend on it.
-- On GitHub it is a secret of the environment `production`, which also holds the secrets of the deployment ([0024](0024-deployment-by-a-webhook.md)) and is given only to runs on `main`. A secret of the repository could be read by a workflow on any pushed branch, before anybody merged it.
+- On GitHub it is a secret of the environment `production`, which also holds the secrets of the deployment ([0024](0024-deployment-by-a-webhook.md)) and is given only to runs on `main` and for releases of the program. A secret of the repository could be read by a workflow on any pushed branch, before anybody merged it.
 - The job of `.github/workflows/month.yml` names that environment on `main` and none on another branch, so a run from another branch works as a trial, without the token. It asks for no deployment record (`deployment: false`): the list of deployments shows those of the site.
 
 ## Options considered

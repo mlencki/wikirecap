@@ -15,7 +15,7 @@ use laravel::http::client;
 use laravel::mail::Message;
 use laravel::prelude::*;
 use laravel::task;
-use laravel::time::{Span, Timestamp};
+use laravel::time::Timestamp;
 
 use crate::config::watch::{Access, NOT_SET, Watch};
 use wikimedia::{Files, Wikimedia};
@@ -46,11 +46,10 @@ const _: () = assert!(CHECK_MINUTES < LOCK_MINUTES);
 /// watcher for years.
 const LONGEST_PAUSE_HOURS: i64 = 24;
 
-/// The services the check talks to, and the pause between two questions to Wikimedia. Tests put their own in place.
+/// The services the check talks to. Tests put their own in place.
 pub struct Outside {
     pub dumps: String,
     pub github: String,
-    pub pause: Span,
 }
 
 impl Default for Outside {
@@ -58,7 +57,6 @@ impl Default for Outside {
         Self {
             dumps: "https://dumps.wikimedia.org/other".to_owned(),
             github: "https://api.github.com".to_owned(),
-            pause: 1.second(),
         }
     }
 }

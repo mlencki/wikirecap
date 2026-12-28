@@ -43,7 +43,7 @@ impl Wikimedia {
         for address in addresses(&self.outside.dumps, month) {
             // Wikimedia allows one request a second.
             if self.has_asked {
-                task::sleep(self.outside.pause).await;
+                task::sleep(1.second()).await;
             }
             self.has_asked = true;
             let answer =

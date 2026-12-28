@@ -43,7 +43,10 @@
         <h2>Author</h2>
         <p>WikiRecap is made by Mateusz Lencki.</p>
         <p>Contact: <a href="mailto:mateusz@wikirecap.com">mateusz@wikirecap.com</a></p>
-        <p><a href="https://github.com/mlencki/wikirecap">Source code</a></p>
+        <p>
+            <a href="https://github.com/mlencki/wikirecap">Source code</a>{% if page.props.version %},
+            <a href="https://github.com/mlencki/wikirecap/releases/tag/v{{ page.props.version }}">Version {{ page.props.version }}</a>{% endif %}
+        </p>
         <h2>Privacy</h2>
         <p>
             This site sets no cookies and does not track you. The server keeps ordinary logs

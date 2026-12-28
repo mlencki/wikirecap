@@ -4,6 +4,7 @@ use laravel::inertia::{self, Page};
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::config::version::Version;
 use crate::languages::HOME;
 use crate::models::Month;
 
@@ -21,12 +22,15 @@ pub struct AboutPage {
     /// The newest published month, where the name of the site leads.
     home: Option<String>,
     log_days: u32,
+    /// Such as `1.2.3`; none when this is not a release.
+    version: Option<String>,
 }
 
 pub async fn show() -> laravel::Result<Page> {
     let config = laravel::config();
     let site = config.section::<Site>();
     let home = Month::public_months(HOME).await?.pop().map(|month| format!("/{HOME}/{month}"));
+    let version = config.section::<Version>().number().map(str::to_owned);
     head::merge(Head::new().title("About"));
-    Ok(inertia::render("About", AboutPage { home, log_days: site.log_days }))
+    Ok(inertia::render("About", AboutPage { home, log_days: site.log_days, version }))
 }

@@ -5,6 +5,10 @@ fn app_with_log_days() -> Application {
     app::testing::configure().with_envs([("SITE_LOG_DAYS", "7")]).create()
 }
 
+fn app_of_a_release() -> Application {
+    app::testing::configure().with_env("SITE_VERSION", "v1.2.3").create()
+}
+
 #[laravel::test]
 async fn pages_set_no_cookies(app: Application) {
     app.get("/about").await.assert_ok().assert_header_missing("set-cookie");
@@ -36,6 +40,25 @@ async fn the_about_page_shows_the_contact_address_and_the_source_code(app: Appli
         .await
         .assert_see(r#"<a href="mailto:mateusz@wikirecap.com">mateusz@wikirecap.com</a>"#)
         .assert_see(r#"<a href="https://github.com/mlencki/wikirecap">Source code</a>"#);
+}
+
+#[laravel::test(app = app_of_a_release)]
+async fn the_about_page_of_a_release_links_to_it(app: Application) {
+    app.get("/about")
+        .await
+        .assert_see(r#"<a href="https://github.com/mlencki/wikirecap/releases/tag/v1.2.3">Version 1.2.3</a>"#)
+        .assert_inertia()
+        .equals("version", json!("1.2.3"));
+}
+
+#[laravel::test]
+async fn the_about_page_of_another_build_shows_no_version(app: Application) {
+    app.get("/about")
+        .await
+        .assert_dont_see("Version ")
+        .assert_dont_see("/releases/")
+        .assert_inertia()
+        .equals("version", Value::Null);
 }
 
 /// Older months are counted in other ways, and a reader who compares months has to know it.

@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import Name from '../Name';
 import type { AboutPage } from '../generated/AboutPage';
 
-export default function About({ home, logDays }: AboutPage) {
+export default function About({ home, logDays, version }: AboutPage) {
     return (
         <div className="stage about">
             <header>
@@ -79,6 +79,14 @@ export default function About({ home, logDays }: AboutPage) {
                 </p>
                 <p>
                     <a href="https://github.com/mlencki/wikirecap">Source code</a>
+                    {version && (
+                        <>
+                            {', '}
+                            <a href={`https://github.com/mlencki/wikirecap/releases/tag/v${version}`}>
+                                Version {version}
+                            </a>
+                        </>
+                    )}
                 </p>
                 <h2>Privacy</h2>
                 <p>

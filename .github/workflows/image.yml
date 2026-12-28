@@ -55,6 +55,7 @@ jobs:
           file: docker/web.Dockerfile
           load: true
           tags: wikirecap-site
+          build-args: SITE_VERSION=${{ github.event_name == 'release' && github.ref_name || '' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Try it beside an empty database

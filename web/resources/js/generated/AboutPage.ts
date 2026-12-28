@@ -4,4 +4,8 @@ export type AboutPage = {
 /**
  * The newest published month, where the name of the site leads.
  */
-home: string | null, logDays: number, };
+home: string | null, logDays: number, 
+/**
+ * Such as `1.2.3`; none when this is not a release.
+ */
+version: string | null, };

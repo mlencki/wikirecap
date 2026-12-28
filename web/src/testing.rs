@@ -33,6 +33,8 @@ pub fn configure() -> ApplicationBuilder {
             // Failures of tests are never sent, whatever `.env` holds.
             ("SENTRY_BROWSER_DSN", ""),
             ("SENTRY_DSN", ""),
+            // Not a release, whatever `.env` holds.
+            ("SITE_VERSION", ""),
             ("SMS_SENDER", "log"),
             // Nothing outside is asked, whatever `.env` holds.
             ("WATCH_GITHUB_TOKEN", ""),

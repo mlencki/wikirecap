@@ -151,6 +151,10 @@ What the server provides:
 
 What GitHub holds: the secrets `DEPLOY_WEBHOOK`, `DEPLOY_TOKEN` and `WIKIRECAP_IMPORT_TOKEN` in the environment `production`, and the variable `WIKIRECAP_SITE` (the address of the site).
 
+### The version of the site
+
+The tag of the release is the only source. `image.yml` gives it to the image as `SITE_VERSION`, and `web/src/config/version.rs` reads it for the About page, the error reports and the User-Agent of the watcher. Any other build has no version, and none of them names one. `web/Cargo.toml` has no version either.
+
 ## Behind the proxy
 
 `web/src/app.rs` trusts the headers of whoever calls the site (`trust_proxies`). That is right only because nothing but the proxy can reach it. The framework answers to the host name in `APP_URL` and its subdomains, and to any other with a 400 (not in development and tests). `web/src/http/middleware/www.rs` sends a request for `www.` to the same page at `APP_URL`, with a 301.
@@ -174,5 +178,7 @@ Errors of the live site, from the server and from the browser, go to Sentry, whi
 **Server.** The framework passes every failure (a 5xx answer, a panic in a handler, a failed command) to `error_reports::report`. Expected answers such as a 404 never get there, nor does a panic outside a request or command. An event holds the type of the error, its messages (the first line of each, with quoted text replaced by `…`, 300 characters together, because a database error may quote a value from a proposal), the stack, the method and the page address without its query, the environment and the release. Never sent: IP address, cookies, headers, body, query, server name. `before_send` makes every event anew from the fields that may go out.
 
 **Browser.** `web/resources/js/reporting.ts` loads `sentry.ts` as a separate file when the browser is idle; errors before that are not reported. Only uncaught errors and rejected promises are sent, without sessions, breadcrumbs, tracing or replay, and with the page address without query or fragment. `beforeSend` and `dataCollection` keep back the rest.
+
+**The version.** Both name the release that failed, such as `wikirecap-web@1.2.3` (see "The version of the site").
 
 The pipeline's runs are not reported here.

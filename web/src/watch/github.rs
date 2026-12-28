@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::{AGENT, Outside, TIMEOUT_SECONDS};
+use super::{Outside, TIMEOUT_SECONDS, agent};
 use crate::config::watch::Access;
 use crate::languages;
 
@@ -78,6 +78,6 @@ async fn request(access: &Access) -> laravel::Result<PendingRequest> {
         .accept("application/vnd.github+json")
         // From this version on the answer to a start always names the run.
         .header("X-GitHub-Api-Version", "2026-03-10")
-        .user_agent(AGENT)
+        .user_agent(agent())
         .timeout(TIMEOUT_SECONDS.seconds()))
 }

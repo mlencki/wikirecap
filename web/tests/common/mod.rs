@@ -16,12 +16,16 @@ pub fn app_at_its_address() -> Application {
     app::testing::configure().with_envs([("APP_URL", "https://example.com")]).create()
 }
 
+/// What the reports that `collect` gathers name as the release.
+pub const RELEASE: &str = "wikirecap-web@1.2.3";
+
 /// Reports of errors go to this test's own collector, never to Sentry.
 pub fn collect() -> Arc<TestTransport> {
     let transport = TestTransport::new();
-    let options = app::error_reports::options("https://public@sentry.invalid/1", "testing")
-        .expect("a valid address")
-        .transport(transport.clone());
+    let options =
+        app::error_reports::options("https://public@sentry.invalid/1", "testing", Some(RELEASE.to_owned()))
+            .expect("a valid address")
+            .transport(transport.clone());
     sentry::Hub::current().bind_client(Some(Arc::new(options.into())));
     transport
 }

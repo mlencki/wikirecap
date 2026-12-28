@@ -4,8 +4,13 @@ import { options, withoutReader } from './sentry';
 
 const DSN = 'https://public@sentry.invalid/1';
 
-function pageWith(dsn: string | null) {
-    return { querySelector: () => (dsn === null ? null : { content: dsn }) } as unknown as Document;
+function pageWith(dsn: string | null, release: string | null = null) {
+    const contents: Record<string, string | null> = {
+        'meta[name="sentry-dsn"]': dsn,
+        'meta[name="sentry-release"]': release,
+    };
+    const querySelector = (name: string) => (contents[name] === null ? null : { content: contents[name] });
+    return { querySelector } as unknown as Document;
 }
 
 test('without an address the reporter is never loaded', () => {
@@ -36,6 +41,18 @@ test('with an address the reporter is loaded when the browser is idle, not befor
     waiting.forEach((start) => start());
     await new Promise((resolve) => setTimeout(resolve));
     expect(started).toEqual([DSN]);
+});
+
+test('the reporter names the release of the page, and none for another build', async () => {
+    const releases: unknown[] = [];
+    for (const page of [pageWith(DSN, 'wikirecap-web@1.2.3'), pageWith(DSN)]) {
+        await reportErrors(
+            page,
+            (start) => start(),
+            async () => ({ start: (dsn, release) => releases.push(options(dsn, release).release) }),
+        );
+    }
+    expect(releases).toEqual(['wikirecap-web@1.2.3', undefined]);
 });
 
 test('a reporter that cannot be loaded makes no error of its own', async () => {

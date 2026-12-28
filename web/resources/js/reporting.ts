@@ -3,6 +3,11 @@ export function sentryAddress(page: Pick<Document, 'querySelector'>): string | n
     return page.querySelector<HTMLMetaElement>('meta[name="sentry-dsn"]')?.content || null;
 }
 
+/** The release that runs, which the server names beside the address. A development build has none. */
+function sentryRelease(page: Pick<Document, 'querySelector'>): string | undefined {
+    return page.querySelector<HTMLMetaElement>('meta[name="sentry-release"]')?.content;
+}
+
 /**
  * Loads the reporter of errors once the browser is idle, so that it adds nothing to the first work of a page, which
  * on a slow phone already takes a second or two. Without an address nothing is requested at all. Done when errors are
@@ -11,7 +16,7 @@ export function sentryAddress(page: Pick<Document, 'querySelector'>): string | n
 export function reportErrors(
     page: Pick<Document, 'querySelector'> = document,
     whenIdle: (start: () => void) => void = idle,
-    load: () => Promise<{ start: (dsn: string) => void }> = () => import('./sentry'),
+    load: () => Promise<{ start: (dsn: string, release?: string) => void }> = () => import('./sentry'),
 ): Promise<void> {
     const dsn = sentryAddress(page);
     if (!dsn) {
@@ -21,7 +26,7 @@ export function reportErrors(
         whenIdle(() => {
             // Without the reporter there is nobody to tell that it is missing.
             load()
-                .then(({ start }) => start(dsn))
+                .then(({ start }) => start(dsn, sentryRelease(page)))
                 .catch(() => {})
                 .finally(done);
         });

@@ -17,6 +17,7 @@ use laravel::prelude::*;
 use laravel::task;
 use laravel::time::Timestamp;
 
+use crate::config::version::Version;
 use crate::config::watch::{Access, NOT_SET, Watch};
 use wikimedia::{Files, Wikimedia};
 
@@ -269,7 +270,8 @@ pub fn last_months(today: Date) -> laravel::Result<Vec<String>> {
 
 /// Tells a service that raises an alarm when this stops coming. Why it failed is said without the address.
 async fn send_sign_of_life(address: &str) {
-    let answer = client::get(address).redact_url().user_agent(AGENT).timeout(TIMEOUT_SECONDS.seconds()).await;
+    let answer =
+        client::get(address).redact_url().user_agent(agent()).timeout(TIMEOUT_SECONDS.seconds()).await;
     match answer {
         Ok(answer) if answer.successful() => {}
         Ok(answer) => tracing::warn!("the sign of life was answered with {}", answer.status().as_u16()),
@@ -277,7 +279,14 @@ async fn send_sign_of_life(address: &str) {
     }
 }
 
-const AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
+/// How the watcher names itself to everyone it asks, such as `wikirecap-web/1.2.3`.
+fn agent() -> String {
+    let name = env!("CARGO_PKG_NAME");
+    match laravel::config().section::<Version>().number() {
+        Some(number) => format!("{name}/{number}"),
+        None => name.to_owned(),
+    }
+}
 
 fn now() -> Timestamp {
     laravel::now().timestamp()

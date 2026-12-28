@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use laravel::task;
 use laravel::time::Timestamp;
 
-use super::{AGENT, Outside, TIMEOUT_SECONDS, now};
+use super::{Outside, TIMEOUT_SECONDS, agent, now};
 use crate::config::watch::Watch;
 use crate::languages;
 
@@ -33,7 +33,7 @@ impl Wikimedia {
         let contact = config.section::<Watch>().contact();
         Ok(Self {
             outside: laravel::resolve::<Outside>().await?,
-            agent: format!("{AGENT} ({contact})"),
+            agent: format!("{} ({contact})", agent()),
             has_asked: false,
         })
     }

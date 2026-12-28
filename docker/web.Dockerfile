@@ -66,6 +66,10 @@ RUN mkdir -p storage/app storage/logs && chown -R site:site storage
 ENV APP_NAME=WikiRecap APP_ENV=production APP_DEBUG=false SERVER_HOST=0.0.0.0 SERVER_PORT=8000
 USER site
 EXPOSE 8000
+# The tag of the release, such as v1.2.3: the only source of the version that the site names. Empty for any other build.
+# Last, so that a new number builds nothing again.
+ARG SITE_VERSION=
+ENV SITE_VERSION=$SITE_VERSION
 # The database is brought up to date before the new version answers; then the server takes the place
 # of the shell, so that it gets the signal to stop.
 CMD ["sh", "-c", "wikirecap-web migrate --force && exec wikirecap-web"]

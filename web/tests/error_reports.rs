@@ -60,11 +60,12 @@ async fn an_error_returned_by_a_handler_sends_one_event(app: Application) {
     assert_eq!(events[0].environment.as_deref(), Some("testing"));
 }
 
-#[laravel::test]
-async fn reports_name_the_release_and_no_version_for_another_build(app: Application) {
-    assert_eq!(release(app.config()), None);
-    let app = app::testing::configure().with_env("SITE_VERSION", "v1.2.3").create();
-    assert_eq!(release(app.config()).as_deref(), Some(RELEASE));
+#[test]
+fn reports_name_the_release_and_no_version_for_another_build() {
+    for (tag, expected) in [("v1.2.3", Some(RELEASE)), ("", None)] {
+        let app = app::testing::configure().with_env("SITE_VERSION", tag).create();
+        assert_eq!(release(app.config()).as_deref(), expected);
+    }
 }
 
 /// Nothing adds these today. The day a library does, they must not go out.

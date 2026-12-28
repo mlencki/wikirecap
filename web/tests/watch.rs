@@ -3,7 +3,6 @@
 mod common;
 
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
 use app::languages::LANGUAGES;
 use app::watch::{COMMAND, MONTHS_BACK, Outside, last_months, runs_in};
@@ -13,8 +12,9 @@ use laravel::foundation::{ApplicationBuilder, Host};
 use laravel::http::Method;
 use laravel::http::client::{self, FakeHandler, HttpFake, Request};
 use laravel::mail::{self, Message};
+use laravel::task;
 use laravel::testing::prelude::*;
-use laravel::time::{Span, Timestamp, civil};
+use laravel::time::{Timestamp, civil};
 
 const TOKEN: &str = "github-token-of-the-tests";
 const SIGN: &str = "https://alarm.example/secret-path";
@@ -47,16 +47,11 @@ fn app_with_mail() -> Application {
 fn with_fakes(builder: ApplicationBuilder) -> Application {
     let app = builder.create();
     app.travel_to(NOW.parse::<Timestamp>().unwrap());
-    app.swap(fakes(0.seconds()));
-    app
-}
-
-fn fakes(pause: Span) -> Outside {
-    Outside {
+    app.swap(Outside {
         dumps: "https://dumps.example/other".to_owned(),
         github: "https://github.example".to_owned(),
-        pause,
-    }
+    });
+    app
 }
 
 fn there(changed: &str) -> client::FakeResponse {
@@ -92,7 +87,9 @@ fn starts(http: &HttpFake) -> Vec<String> {
     starts.map(|request| request.data()["inputs"]["month"].as_str().unwrap().to_owned()).collect()
 }
 
+/// Without the real pauses between the questions to Wikimedia.
 async fn tick(app: &Application) -> laravel::Result<()> {
+    let _pauses = task::fake_sleep();
     app.tick(COMMAND).await
 }
 
@@ -126,7 +123,7 @@ async fn a_ready_month_is_started_once(app: Application) {
 #[laravel::test(app = app_with_settings)]
 async fn two_checks_at_once_start_a_month_once(app: Application) {
     let http = published(&["2026-11"]);
-    let (first, second) = laravel::task::join!(tick(&app), tick(&app));
+    let (first, second) = task::join!(tick(&app), tick(&app));
     first.and(second).unwrap();
     assert_eq!(starts(&http), ["2026-11"]);
     // One question for each older month, and one for each file of the month that is there.
@@ -592,25 +589,25 @@ async fn github_gets_the_month_the_languages_and_the_token(app: Application) {
 }
 
 #[laravel::test(app = app_with_settings)]
-async fn requests_to_wikimedia_are_a_pause_apart(app: Application) {
-    assert_eq!(Outside::default().pause.fieldwise(), 1.second().fieldwise());
-    app.swap(fakes(20.milliseconds()));
+async fn requests_to_wikimedia_are_a_second_apart(app: Application) {
+    let _pauses = task::fake_sleep().and_travel();
     let times = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&times);
     let _http = client::fake().with("dumps.example/*", move |_: &Request| {
-        seen.lock().unwrap().push(Instant::now());
+        seen.lock().unwrap().push(laravel::now().timestamp());
         404
     });
     app.command("months:check --dry-run").await.assert_successful();
     let times = times.lock().unwrap();
     assert_eq!(times.len(), usize::try_from(MONTHS_BACK).unwrap());
     for pair in times.windows(2) {
-        assert!(pair[1] - pair[0] >= Duration::from_millis(20));
+        assert!(pair[1] >= pair[0].plus(1.second()));
     }
 }
 
 #[laravel::test(app = app_without_settings)]
 async fn a_dry_run_needs_no_settings_and_changes_nothing(app: Application) {
+    let _pauses = task::fake_sleep();
     let http = published(&["2026-11"]);
     app.command("months:check --dry-run")
         .await
@@ -642,6 +639,7 @@ async fn a_dry_run_names_the_month_that_comes_before_a_new_one(app: Application)
 
 #[laravel::test(app = app_with_settings)]
 async fn a_check_by_hand_does_not_wait_until_it_is_due(app: Application) {
+    let _pauses = task::fake_sleep();
     let http = published(&["2026-11"]);
     tick(&app).await.unwrap();
     db::query!("DELETE FROM month_runs").delete().await.unwrap();

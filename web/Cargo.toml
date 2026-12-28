@@ -11,7 +11,7 @@ name = "app"
 
 [dependencies]
 # In beta, and every release may break something, so the version is exact.
-laravel-rust = { version = "=0.4.0", features = ["database-postgres"] }
+laravel-rust = { version = "=0.7.0", features = ["database-postgres"] }
 jiff = "1"
 mimalloc = "0.1"
 percent-encoding = "2"

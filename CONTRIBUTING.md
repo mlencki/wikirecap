@@ -33,6 +33,8 @@ Part of the work is done by AI agents, and their commits say so. A person decide
 
 Nobody pushes to `main` directly, and its history is never rewritten.
 
+Dependabot opens pull requests with new versions of what we depend on (`.github/dependabot.yml`): once a month, and at once for a security hole. The owner looks at them like at any other: the CI must pass, the release notes of a major version are read, a new `rand` needs `task verify`, and a new PostgreSQL also goes into `docker/try-site.sh`. Dependabot leaves Rust, Node.js, Vite+ and Playwright alone where their versions stand in several places, so with the pull requests of the month the owner also looks for new versions of these four, and each is moved in all its places in one pull request.
+
 ## Names of commits and pull requests
 
 [Conventional Commits](https://www.conventionalcommits.org/): a type, an optional scope, and what the change does, in the imperative and in lower case.

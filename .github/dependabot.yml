@@ -1,0 +1,102 @@
+# New versions of what we depend on, once a month: the small updates of each kind in one pull request, each major
+# version in one of its own. Updates for security holes come at once and one by one: no group here applies to them,
+# and no `ignore` stops them, because none names `versions`.
+#
+# Some versions stand in several places that Dependabot cannot change together. It leaves them, and they are moved by
+# hand, in every place at once (CONTRIBUTING.md, "How a change reaches `main`").
+version: 2
+updates:
+  # In `0.x` the second number counts as the major version, as Cargo does it.
+  - package-ecosystem: cargo
+    directories: [/pipeline, /web, /shared-types]
+    schedule:
+      interval: monthly
+    labels: [pipeline, web]
+    commit-message:
+      prefix: build
+    groups:
+      small-updates:
+        update-types: [minor, patch]
+        # Each comes alone. laravel-rust is in beta, and every release may break something. Another rand can give
+        # other stories (pipeline/Cargo.toml).
+        exclude-patterns: [laravel-rust, rand]
+      # One pull request for each crate, also when several of our packages use it.
+      major-updates:
+        group-by: dependency-name
+        update-types: [major]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: monthly
+    labels: [web]
+    commit-message:
+      prefix: build(web)
+    groups:
+      small-updates:
+        update-types: [minor, patch]
+      # Major versions that only work together.
+      react:
+        patterns: [react, react-dom, "@types/react", "@types/react-dom"]
+        update-types: [major]
+      inertia:
+        patterns: ["@inertiajs/*"]
+        update-types: [major]
+      tailwind:
+        patterns: [tailwindcss, "@tailwindcss/*"]
+        update-types: [major]
+    ignore:
+      # Its core stands as `vite` under `dependencies` and `overrides`, by another name, which Dependabot does not read.
+      - dependency-name: vite-plus
+      # The same version as the image with the browsers in compose.yml.
+      - dependency-name: "@playwright/test"
+      # These two follow the major version of Node.js in docker/web.Dockerfile. The icons ask for a newer one since 2.8.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@wikimedia/codex-icons"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  # The images of the Dockerfiles.
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: monthly
+    labels: [pipeline, web]
+    commit-message:
+      prefix: build
+    groups:
+      small-updates:
+        update-types: [minor, patch]
+    ignore:
+      # Its first two numbers are also the `rust-version` of the three Cargo.toml.
+      - dependency-name: rust
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Its major version is also in web/package.json: `engines`, and the two packages above.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
+  # The images of the compose files. A new postgres also goes into docker/try-site.sh, by hand.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: monthly
+    labels: [web]
+    commit-message:
+      prefix: build(web)
+    groups:
+      small-updates:
+        update-types: [minor, patch]
+    ignore:
+      # The same version as `@playwright/test` in web/package.json.
+      - dependency-name: playwright
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    labels: [pipeline, web]
+    commit-message:
+      prefix: ci
+    groups:
+      small-updates:
+        update-types: [minor, patch]

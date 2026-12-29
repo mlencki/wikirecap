@@ -24,6 +24,8 @@ updates:
       major-updates:
         group-by: dependency-name
         update-types: [major]
+        # The same two: in no group at all, their small updates come too.
+        exclude-patterns: [laravel-rust, rand]
 
   - package-ecosystem: npm
     directory: /web
